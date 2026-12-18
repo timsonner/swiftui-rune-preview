@@ -3,18 +3,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use rune::{try_run_windows_with_args, AppSpec, Cx, El, RunOptions, WindowSpec};
-use swiftui_preview::{build_guest, draw_root, repo_root, SceneNode};
-
-struct HostState {
-    scene: SceneNode,
-    resource_dir: PathBuf,
-    symbol_dir: PathBuf,
-}
-
-fn draw(state: &HostState, _: &mut Cx<HostState>) -> El {
-    draw_root(&state.scene, &state.resource_dir, &state.symbol_dir)
-}
+use rune::{try_run_windows_with_args, AppSpec, RunOptions, WindowSpec};
+use swiftui_preview::{
+    build_guest, draw_root, draw_window, empty_scene, guest_config, init_package, play, poll,
+    repo_root, setup, window_size, HostState, SceneNode, WindowArgs,
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -30,55 +23,81 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let args = Cli::parse(env::args().skip(1))?;
+    let mut argv = env::args().skip(1).peekable();
+    if argv.peek().map(String::as_str) == Some("init") {
+        argv.next();
+        let package = PathBuf::from(
+            argv.next()
+                .ok_or_else(|| "init needs a package path".to_string())?,
+        );
+        let package = package.canonicalize().map_err(|err| err.to_string())?;
+        let repo = repo_root()?;
+        let manifest = init_package(&package, &repo)?;
+        println!("{}", manifest.display());
+        return Ok(());
+    }
+    let args = Cli::parse(argv)?;
     let package = args.package.canonicalize().map_err(|err| err.to_string())?;
     let repo = repo_root()?;
     let symbol_dir = repo.join("host/assets/symbols");
-    let config = serde_json::json!({
-        "preview": args.view,
-        "colorScheme": args.theme,
-        "dynamicType": "large",
-        "width": args.size.0,
-        "height": args.size.1,
-        "resourceDir": package,
-    });
-    let built = match build_guest(&package, &repo, args.view.as_deref(), &config.to_string()) {
+    let dynamic_type = "large".to_string();
+    let config = guest_config(
+        args.view.as_deref(),
+        &args.theme,
+        &dynamic_type,
+        args.size,
+        &package,
+    );
+    let headless = args.png.is_some() || args.tree.is_some() || args.dump;
+    let built = match build_guest(&package, &repo, args.view.as_deref(), &config) {
         Ok(built) => built,
         Err(err) => {
-            write_error(&package, &err);
-            return Err(err);
+            swiftui_preview::write_error(&package, &err);
+            if headless {
+                return Err(err);
+            }
+            return open_window(WindowArgs {
+                package,
+                repo,
+                symbol_dir,
+                view: args.view,
+                theme: args.theme,
+                dynamic_type,
+                size: args.size,
+                preview_name: "Preview".to_string(),
+                session: None,
+                scene: empty_scene(),
+                raw: r#"{"id":"root","kind":"empty"}"#.to_string(),
+                library: String::new(),
+                index: 0,
+                error: Some(err),
+            });
         }
     };
-    clear_error(&package);
+    swiftui_preview::clear_error(&package);
+    let mut session = built.session;
+    let mut scene = built.scene;
+    let mut raw = built.raw;
+    if let Some(script) = &args.script {
+        play(&mut session, &mut scene, &mut raw, script)?;
+    }
     if args.dump {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(
-                &serde_json::from_str::<serde_json::Value>(&built.raw)
-                    .unwrap_or(serde_json::Value::String(built.raw.clone()))
-            )
-            .unwrap_or(built.raw.clone())
-        );
+        println!("{}", pretty_json(&raw));
     }
     if let Some(tree) = &args.tree {
-        let pretty = serde_json::to_string_pretty(
-            &serde_json::from_str::<serde_json::Value>(&built.raw)
-                .map_err(|err| err.to_string())?,
-        )
-        .map_err(|err| err.to_string())?;
         if let Some(parent) = tree.parent() {
             fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
-        fs::write(tree, pretty).map_err(|err| err.to_string())?;
+        fs::write(tree, pretty_json(&raw)).map_err(|err| err.to_string())?;
     }
     if let Some(png) = &args.png {
         if let Some(parent) = png.parent() {
             fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
-        let state = HostState {
-            scene: built.scene,
+        let state = SnapState {
+            scene: scene.clone(),
             resource_dir: package.clone(),
-            symbol_dir,
+            symbol_dir: symbol_dir.clone(),
         };
         snap(state, png, args.size, args.scale, &args.theme)?;
         let (width, height) = png_size(png)?;
@@ -90,20 +109,79 @@ fn run() -> Result<(), String> {
             ));
         }
     }
+    if !headless {
+        let preview_name = args
+            .view
+            .clone()
+            .unwrap_or_else(|| "ContentView".to_string());
+        return open_window(WindowArgs {
+            package,
+            repo,
+            symbol_dir,
+            view: args.view,
+            theme: args.theme,
+            dynamic_type,
+            size: args.size,
+            preview_name,
+            session: Some(session),
+            scene,
+            raw,
+            library: built.library.display().to_string(),
+            index: built.index,
+            error: None,
+        });
+    }
     Ok(())
 }
 
+fn prepare_vulkan() {
+    if std::path::Path::new("/usr/share/vulkan/icd.d/lvp_icd.json").exists() {
+        env::set_var("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json");
+        env::set_var("VK_DRIVER_FILES", "/usr/share/vulkan/icd.d/lvp_icd.json");
+    }
+}
+
+fn open_window(args: WindowArgs) -> Result<(), String> {
+    prepare_vulkan();
+    let size = window_size(args.size);
+    let state = HostState::prepare(args)?;
+    let mut spec = AppSpec::without_init("swiftui-preview", size, draw_window);
+    spec.poll = Some(poll);
+    spec.setup = Some(setup);
+    spec.min_size = Some((360.0, 480.0));
+    let app = spec.with_state(state);
+    try_run_windows_with_args(RunOptions::default(), Vec::<String>::new(), move |_| {
+        [WindowSpec::from_app("main", app)]
+    })?;
+    Ok(())
+}
+
+fn pretty_json(raw: &str) -> String {
+    serde_json::to_string_pretty(
+        &serde_json::from_str::<serde_json::Value>(raw)
+            .unwrap_or(serde_json::Value::String(raw.to_string())),
+    )
+    .unwrap_or_else(|_| raw.to_string())
+}
+
+struct SnapState {
+    scene: SceneNode,
+    resource_dir: PathBuf,
+    symbol_dir: PathBuf,
+}
+
+fn draw_snap(state: &SnapState, _: &mut rune::Cx<SnapState>) -> rune::El {
+    draw_root(&state.scene, &state.resource_dir, &state.symbol_dir)
+}
+
 fn snap(
-    state: HostState,
+    state: SnapState,
     png: &std::path::Path,
     size: (f32, f32),
     scale: f32,
     theme: &str,
 ) -> Result<(), String> {
-    if std::path::Path::new("/usr/share/vulkan/icd.d/lvp_icd.json").exists() {
-        env::set_var("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json");
-        env::set_var("VK_DRIVER_FILES", "/usr/share/vulkan/icd.d/lvp_icd.json");
-    }
+    prepare_vulkan();
     let png_arg = png.to_string_lossy().to_string();
     let size_arg = format!("{}x{}", size.0 as u32, size.1 as u32);
     let scale_arg = format!("{scale}");
@@ -120,7 +198,7 @@ fn snap(
         "0".to_string(),
         "--settle".to_string(),
     ];
-    let spec = AppSpec::without_init("swiftui-preview", size, draw).with_state(state);
+    let spec = AppSpec::without_init("swiftui-preview", size, draw_snap).with_state(state);
     try_run_windows_with_args(RunOptions::default(), rune_args, move |_| {
         [WindowSpec::from_app("main", spec)]
     })?;
@@ -140,20 +218,11 @@ fn png_size(path: &std::path::Path) -> Result<(u32, u32), String> {
     Ok((width, height))
 }
 
-fn write_error(package: &std::path::Path, message: &str) {
-    let dir = package.join(".preview");
-    let _ = fs::create_dir_all(&dir);
-    let _ = fs::write(dir.join("last-error.txt"), message);
-}
-
-fn clear_error(package: &std::path::Path) {
-    let _ = fs::remove_file(package.join(".preview/last-error.txt"));
-}
-
 struct Cli {
     package: PathBuf,
     png: Option<PathBuf>,
     tree: Option<PathBuf>,
+    script: Option<PathBuf>,
     dump: bool,
     theme: String,
     size: (f32, f32),
@@ -166,6 +235,7 @@ impl Cli {
         let mut package = None;
         let mut png = None;
         let mut tree = None;
+        let mut script = None;
         let mut dump = false;
         let mut theme = "light".to_string();
         let mut size = (393.0, 852.0);
@@ -176,6 +246,7 @@ impl Cli {
             match arg.as_str() {
                 "--help" | "-h" => return Err(HELP.to_string()),
                 "--dump-scene" => dump = true,
+                "--script" => script = Some(PathBuf::from(need(&mut it, "--script")?)),
                 "--png" => png = Some(PathBuf::from(need(&mut it, "--png")?)),
                 "--tree" => tree = Some(PathBuf::from(need(&mut it, "--tree")?)),
                 "--theme" => theme = need(&mut it, "--theme")?,
@@ -196,9 +267,6 @@ impl Cli {
             }
         }
         let package = package.ok_or_else(|| HELP.to_string())?;
-        if png.is_none() && tree.is_none() && !dump {
-            return Err("pass --png, --tree, or --dump-scene".to_string());
-        }
         if theme != "light" && theme != "dark" {
             return Err("--theme must be light or dark".to_string());
         }
@@ -206,6 +274,7 @@ impl Cli {
             package,
             png,
             tree,
+            script,
             dump,
             theme,
             size,
@@ -235,6 +304,8 @@ fn parse_size(text: &str) -> Result<(f32, f32), String> {
 }
 
 const HELP: &str = "\
-swiftui-preview <package> --png OUT.png [--tree OUT.json] [--dump-scene]
-  --theme light|dark   --size WxH   --scale N   --view TypeName
+swiftui-preview init <package>
+swiftui-preview <package> [--png OUT.png] [--tree OUT.json] [--dump-scene]
+  [--script FILE.json] [--theme light|dark] [--size WxH] [--scale N] [--view TypeName]
+With no output flag, opens a live window and reloads when Swift files change.
 ";

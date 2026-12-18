@@ -15,6 +15,11 @@ final class ABITests: XCTestCase {
         let text = String(cString: ptr!)
         XCTAssertTrue(text.contains("abi-ready"), text)
         XCTAssertTrue(text.contains("\"kind\":\"text\""), text)
+        let statePtr = preview_state(handle)
+        XCTAssertNotNil(statePtr)
+        let state = String(cString: statePtr!)
+        XCTAssertTrue(state.contains("boxes"), state)
+        preview_restore(handle, "{\"boxes\":{}}")
         preview_shutdown(handle)
     }
 }

@@ -1,5 +1,5 @@
 @_exported import Observation
-import Foundation
+@_exported import Foundation
 
 public typealias CGFloat = Double
 

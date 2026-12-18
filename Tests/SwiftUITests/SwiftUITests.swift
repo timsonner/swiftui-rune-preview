@@ -36,6 +36,33 @@ struct PadSample: View {
     }
 }
 
+enum PersistFilter: String {
+    case all
+    case near
+}
+
+struct PersistView: View {
+    @State var on = false
+    @State var count = 2
+    @State var amount = 1.5
+    @State var name = "ada"
+    @State var note: String? = nil
+    @State var filter = PersistFilter.all
+    var body: some View {
+        VStack {
+            Text("on=\(on) count=\(count) amount=\(amount) name=\(name) note=\(note ?? "nil") filter=\(filter.rawValue)")
+            Button("Flip") {
+                on.toggle()
+                count += 3
+                amount += 0.25
+                name = "bea"
+                note = "x"
+                filter = .near
+            }
+        }
+    }
+}
+
 struct InkSample: View {
     var body: some View { Text("Ink").foregroundStyle(.primary) }
 }
@@ -113,6 +140,29 @@ final class SwiftUITests: XCTestCase {
         XCTAssertNotEqual(lightJSON, darkJSON)
         let scheme = PreviewSession(factory: { SchemeRead() }, config: dark).renderJSON()
         XCTAssertTrue(scheme.contains("dark-scheme"), scheme)
+    }
+
+    func testPrimitiveStateRestores() {
+        let first = PreviewSession(factory: { PersistView() })
+        _ = first.renderJSON()
+        let button = first.ids(kind: "button").first ?? ""
+        first.send(type: "tap", id: button)
+        let snap = first.exportStateJSON()
+        XCTAssertTrue(snap.contains("\"type\":\"bool\""), snap)
+        XCTAssertTrue(snap.contains("\"type\":\"int\""), snap)
+        XCTAssertTrue(snap.contains("\"type\":\"double\""), snap)
+        XCTAssertTrue(snap.contains("\"type\":\"string\""), snap)
+        XCTAssertTrue(snap.contains("optional-string"), snap)
+        XCTAssertTrue(snap.contains("raw-string:PersistFilter"), snap)
+        let second = PreviewSession(factory: { PersistView() })
+        second.importStateJSON(snap)
+        let json = second.renderJSON()
+        XCTAssertTrue(json.contains("on=true"), json)
+        XCTAssertTrue(json.contains("count=5"), json)
+        XCTAssertTrue(json.contains("name=bea"), json)
+        XCTAssertTrue(json.contains("note=x"), json)
+        XCTAssertTrue(json.contains("filter=near"), json)
+        XCTAssertTrue(json.contains("1.75"), json)
     }
 
     func testObservable() {

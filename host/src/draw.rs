@@ -1,18 +1,240 @@
 use std::fs;
 use std::path::Path;
 
-use rune::{Align, Color, OwnedIcon, ScrollSpec, SurfaceFit, TextStyle};
+use rune::{edit_access, Align, Color, Family, OwnedIcon, ScrollSpec, SurfaceFit, TextStyle};
 
+use crate::hoststate::{Cmd, HostState};
 use crate::plan::{lower_root, Mod, Paint, Plan};
 use crate::scene::SceneNode;
 
+struct DrawEnv<'a> {
+    resource_dir: &'a Path,
+    symbol_dir: &'a Path,
+    host: Option<&'a HostState>,
+}
+
 pub fn draw_root(scene: &SceneNode, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
-    let mut root = draw(&lower_root(scene), resource_dir, symbol_dir);
+    let env = DrawEnv {
+        resource_dir,
+        symbol_dir,
+        host: None,
+    };
+    let mut root = draw(&lower_root(scene), &env);
     root = root.w_full().h_full();
     root
 }
 
-fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
+pub fn draw_window(state: &HostState, _: &mut rune::Cx<HostState>) -> rune::El {
+    let env = DrawEnv {
+        resource_dir: &state.resource_dir,
+        symbol_dir: &state.symbol_dir,
+        host: Some(state),
+    };
+    let mut page = rune::col()
+        .w_full()
+        .h_full()
+        .fill(Color {
+            r: 0.16,
+            g: 0.16,
+            b: 0.18,
+            a: 1.0,
+        })
+        .padding(12.0)
+        .gap(8.0);
+    page.push_child(toolbar(state));
+    if state.type_menu {
+        page.push_child(type_menu(state));
+    }
+    let mut screen = rune::el()
+        .w(state.size.0)
+        .h(state.size.1)
+        .radius(28.0)
+        .clip_rounded(28.0);
+    screen.push_child(draw(&lower_root(&state.scene), &env).w_full().h_full());
+    let mut bezel = rune::col().padding(10.0).radius(40.0).fill(Color {
+        r: 0.05,
+        g: 0.05,
+        b: 0.06,
+        a: 1.0,
+    });
+    bezel.push_child(screen);
+    let mut stage = rune::el();
+    stage.push_child(bezel);
+    if let Some(err) = &state.error {
+        stage.push_child(error_overlay(err).absolute(0.0, 0.0));
+    }
+    page.push_child(stage);
+    page
+}
+
+fn toolbar(state: &HostState) -> rune::El {
+    let theme = state.theme.clone();
+    let mut bar = rune::row().w_full().h(40.0).px(8.0).items_center().gap(8.0);
+    bar.push_child(
+        rune::text(state.preview_name.clone())
+            .font(TextStyle::new(14.0, 600.0))
+            .color(Color {
+                r: 0.95,
+                g: 0.95,
+                b: 0.96,
+                a: 1.0,
+            })
+            .grow(1.0),
+    );
+    let mut theme_btn = chip(&theme);
+    theme_btn = theme_btn
+        .key("chrome/theme")
+        .on_press(move |s: &mut HostState| {
+            s.theme = if theme == "dark" {
+                "light".to_string()
+            } else {
+                "dark".to_string()
+            };
+            s.pending.push(Cmd::Env);
+        });
+    bar.push_child(theme_btn);
+    let type_label = state.dynamic_type.clone();
+    let mut type_btn = chip(&type_label);
+    type_btn = type_btn.key("chrome/type").on_press(|s: &mut HostState| {
+        s.type_menu = !s.type_menu;
+    });
+    bar.push_child(type_btn);
+    bar.push_child(
+        rune::text(state.status.clone())
+            .font(TextStyle::new(12.0, 400.0))
+            .color(Color {
+                r: 0.75,
+                g: 0.78,
+                b: 0.82,
+                a: 1.0,
+            }),
+    );
+    bar
+}
+
+fn type_menu(state: &HostState) -> rune::El {
+    let mut row = rune::row().gap(4.0).w_full();
+    for name in TYPE_SIZES {
+        let label = (*name).to_string();
+        let mut item = chip(name);
+        if state.dynamic_type == *name {
+            item = item.fill(Color {
+                r: 0.0,
+                g: 0.48,
+                b: 1.0,
+                a: 1.0,
+            });
+        }
+        item = item
+            .key(format!("chrome/type/{name}"))
+            .on_press(move |s: &mut HostState| {
+                s.dynamic_type = label.clone();
+                s.type_menu = false;
+                s.pending.push(Cmd::Env);
+            });
+        row.push_child(item);
+    }
+    row
+}
+
+fn chip(label: &str) -> rune::El {
+    let mut el = rune::el().px(8.0).py(4.0).radius(8.0).fill(Color {
+        r: 0.28,
+        g: 0.28,
+        b: 0.32,
+        a: 1.0,
+    });
+    el.push_child(
+        rune::text(label.to_string())
+            .font(TextStyle::new(12.0, 600.0))
+            .color(Color {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            }),
+    );
+    el
+}
+
+fn error_overlay(message: &str) -> rune::El {
+    let shown = tail_lines(message, 40);
+    let mut scrim = rune::col().w_full().h_full().padding(16.0).fill(Color {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.55,
+    });
+    let mut panel = rune::col()
+        .w_full()
+        .max_h(320.0)
+        .padding(12.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(Color {
+            r: 0.07,
+            g: 0.07,
+            b: 0.09,
+            a: 0.96,
+        });
+    panel.push_child(
+        rune::text("Build failed".to_string())
+            .font(TextStyle::new(13.0, 700.0))
+            .color(Color {
+                r: 1.0,
+                g: 0.75,
+                b: 0.65,
+                a: 1.0,
+            }),
+    );
+    let mut body = rune::col()
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .w_full()
+        .max_h(250.0);
+    body.push_child(
+        rune::text(shown)
+            .font(TextStyle::new(11.0, 400.0).family(Family::Mono))
+            .color(Color {
+                r: 0.95,
+                g: 0.9,
+                b: 0.84,
+                a: 1.0,
+            })
+            .wrap(),
+    );
+    panel.push_child(body);
+    scrim.push_child(panel);
+    scrim
+}
+
+fn tail_lines(message: &str, keep: usize) -> String {
+    let lines: Vec<&str> = message.lines().collect();
+    if lines.len() <= keep {
+        return message.to_string();
+    }
+    lines[lines.len() - keep..].join("\n")
+}
+
+const TYPE_SIZES: &[&str] = &[
+    "xSmall",
+    "small",
+    "medium",
+    "large",
+    "xLarge",
+    "xxLarge",
+    "xxxLarge",
+    "accessibility1",
+    "accessibility2",
+    "accessibility3",
+    "accessibility4",
+    "accessibility5",
+];
+
+fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
+    let resource_dir = env.resource_dir;
+    let symbol_dir = env.symbol_dir;
     match plan {
         Plan::Empty => rune::el(),
         Plan::Col {
@@ -24,7 +246,7 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
             let mut el = rune::col().w_full().gap(*gap);
             el = align_cross(el, align, true);
             for child in children {
-                el.push_child(draw(child, resource_dir, symbol_dir));
+                el.push_child(draw(child, env));
             }
             apply_mods(el, mods)
         }
@@ -37,14 +259,14 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
             let mut el = rune::row().gap(*gap);
             el = align_cross(el, align, false);
             for child in children {
-                el.push_child(draw(child, resource_dir, symbol_dir));
+                el.push_child(draw(child, env));
             }
             apply_mods(el, mods)
         }
         Plan::Z { children, mods } => {
             let mut el = rune::el().w_full();
             for (index, child) in children.iter().enumerate() {
-                let mut child_el = draw(child, resource_dir, symbol_dir);
+                let mut child_el = draw(child, env);
                 if index > 0 {
                     child_el = child_el.absolute(0.0, 0.0);
                 }
@@ -82,6 +304,7 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
             apply_mods(el, mods)
         }
         Plan::Button {
+            id,
             style,
             tint,
             children,
@@ -106,7 +329,13 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                 }
             }
             for child in children {
-                el.push_child(draw(child, resource_dir, symbol_dir));
+                el.push_child(draw(child, env));
+            }
+            if env.host.is_some() {
+                let hit = id.clone();
+                el = el.key(hit.clone()).on_press(move |s: &mut HostState| {
+                    s.pending.push(Cmd::Tap(hit.clone()));
+                });
             }
             apply_mods(el, mods)
         }
@@ -120,12 +349,7 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                 .min_h(160.0)
                 .gap(0.0);
             for child in children {
-                el.push_child(
-                    draw(child, resource_dir, symbol_dir)
-                        .w_full()
-                        .py(8.0)
-                        .px(4.0),
-                );
+                el.push_child(draw(child, env).w_full().py(8.0).px(4.0));
                 el.push_child(rune::el().h(1.0).w_full().fill(Color {
                     r: 0.5,
                     g: 0.5,
@@ -154,11 +378,12 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                 );
             }
             for child in children {
-                el.push_child(draw(child, resource_dir, symbol_dir).w_full());
+                el.push_child(draw(child, env).w_full());
             }
             apply_mods(el, mods)
         }
         Plan::Nav {
+            id,
             title,
             back,
             fill,
@@ -194,14 +419,25 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                 .gap(8.0)
                 .fill(bar_fill);
             if *back {
-                bar_el.push_child(rune::text("Back").font(TextStyle::new(17.0, 400.0)).color(
-                    Color {
-                        r: 0.0,
-                        g: 0.48,
-                        b: 1.0,
-                        a: 1.0,
-                    },
-                ));
+                let mut back_el =
+                    rune::text("Back")
+                        .font(TextStyle::new(17.0, 400.0))
+                        .color(Color {
+                            r: 0.0,
+                            g: 0.48,
+                            b: 1.0,
+                            a: 1.0,
+                        });
+                if env.host.is_some() {
+                    let hit = id.clone();
+                    back_el =
+                        back_el
+                            .key(format!("{hit}/back"))
+                            .on_press(move |s: &mut HostState| {
+                                s.pending.push(Cmd::NavPop(hit.clone()));
+                            });
+                }
+                bar_el.push_child(back_el);
             }
             if !title.is_empty() {
                 bar_el.push_child(
@@ -213,17 +449,52 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
             page.push_child(bar_el);
             let mut body = rune::col().w_full().grow(1.0).min_h(0.0);
             for child in children {
-                body.push_child(draw(child, resource_dir, symbol_dir));
+                body.push_child(draw(child, env));
             }
             page.push_child(body);
             apply_mods(page, mods)
         }
         Plan::Field {
+            id,
             text,
             placeholder,
             color,
             mods,
         } => {
+            if env.host.is_some() {
+                if let Some(edit) = env.host.and_then(|host| host.fields.get(id)) {
+                    let hit = id.clone();
+                    let input = rune::text_input(edit, TextStyle::new(17.0, 400.0))
+                        .single_line()
+                        .w_full()
+                        .key(hit.clone())
+                        .placeholder(
+                            placeholder.clone(),
+                            Color {
+                                r: 0.55,
+                                g: 0.55,
+                                b: 0.58,
+                                a: 1.0,
+                            },
+                        )
+                        .on_edit(edit_access(move |s: &mut HostState| {
+                            crate::hoststate::field_slot(s, &hit)
+                        }));
+                    let mut el = rune::el()
+                        .w_full()
+                        .px(12.0)
+                        .py(10.0)
+                        .radius(10.0)
+                        .fill(Color {
+                            r: 0.95,
+                            g: 0.95,
+                            b: 0.97,
+                            a: 1.0,
+                        });
+                    el.push_child(input);
+                    return apply_mods(el, mods);
+                }
+            }
             let empty = text.is_empty();
             let shown = if empty {
                 placeholder.clone()
@@ -264,6 +535,7 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
             apply_mods(el, mods)
         }
         Plan::Toggle {
+            id,
             title,
             on,
             tint,
@@ -306,9 +578,16 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                     .grow(1.0),
             );
             row.push_child(switch);
+            if env.host.is_some() {
+                let hit = id.clone();
+                row = row.key(hit.clone()).on_press(move |s: &mut HostState| {
+                    s.pending.push(Cmd::Tap(hit.clone()));
+                });
+            }
             apply_mods(row, mods)
         }
         Plan::Picker {
+            id,
             style,
             selection,
             options,
@@ -353,8 +632,20 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                         .font(TextStyle::new(13.0, 600.0))
                         .color(ink),
                 );
+                if env.host.is_some() {
+                    let hit = id.clone();
+                    let tag_hit = tag.clone();
+                    chip =
+                        chip.key(format!("{hit}/{tag_hit}"))
+                            .on_press(move |s: &mut HostState| {
+                                s.pending.push(Cmd::Select {
+                                    id: hit.clone(),
+                                    tag: tag_hit.clone(),
+                                });
+                            });
+                }
                 row.push_child(chip);
-                if style == "menu" {
+                if env.host.is_none() && style == "menu" {
                     break;
                 }
             }
@@ -439,25 +730,25 @@ fn draw(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
                     }),
             );
             for child in children {
-                el.push_child(draw(child, resource_dir, symbol_dir));
+                el.push_child(draw(child, env));
             }
             el
         }
         Plan::Sheet { .. } => rune::el(),
         Plan::Overlay { body, sheets } => {
             let mut el = rune::el().w_full().h_full();
-            el.push_child(draw(body, resource_dir, symbol_dir).w_full().h_full());
+            el.push_child(draw(body, env).w_full().h_full());
             for sheet in sheets {
-                el.push_child(draw_sheet(sheet, resource_dir, symbol_dir).absolute(0.0, 0.0));
+                el.push_child(draw_sheet(sheet, env).absolute(0.0, 0.0));
             }
             el
         }
     }
 }
 
-fn draw_sheet(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
-    let Plan::Sheet { fill, children } = plan else {
-        return draw(plan, resource_dir, symbol_dir);
+fn draw_sheet(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
+    let Plan::Sheet { id, fill, children } = plan else {
+        return draw(plan, env);
     };
     let panel_fill = fill.map(paint).unwrap_or(Color {
         r: 1.0,
@@ -479,9 +770,17 @@ fn draw_sheet(plan: &Plan, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
         .fill(panel_fill)
         .radius(16.0);
     for child in children {
-        panel.push_child(draw(child, resource_dir, symbol_dir));
+        panel.push_child(draw(child, env));
     }
     scrim.push_child(panel);
+    if env.host.is_some() {
+        let hit = id.clone();
+        scrim = scrim
+            .key(format!("{hit}/scrim"))
+            .on_background_press(move |s: &mut HostState| {
+                s.pending.push(Cmd::Dismiss(hit.clone()));
+            });
+    }
     scrim
 }
 

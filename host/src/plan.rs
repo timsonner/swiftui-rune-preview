@@ -70,6 +70,7 @@ pub enum Plan {
         mods: Vec<Mod>,
     },
     Button {
+        id: String,
         style: String,
         tint: Paint,
         children: Vec<Plan>,
@@ -86,6 +87,7 @@ pub enum Plan {
         mods: Vec<Mod>,
     },
     Nav {
+        id: String,
         title: String,
         back: bool,
         fill: Option<Paint>,
@@ -95,12 +97,14 @@ pub enum Plan {
         mods: Vec<Mod>,
     },
     Field {
+        id: String,
         text: String,
         placeholder: String,
         color: Option<Paint>,
         mods: Vec<Mod>,
     },
     Toggle {
+        id: String,
         title: String,
         on: bool,
         tint: Paint,
@@ -108,6 +112,7 @@ pub enum Plan {
         mods: Vec<Mod>,
     },
     Picker {
+        id: String,
         style: String,
         selection: String,
         options: Vec<(String, String)>,
@@ -140,6 +145,7 @@ pub enum Plan {
         children: Vec<Plan>,
     },
     Sheet {
+        id: String,
         fill: Option<Paint>,
         children: Vec<Plan>,
     },
@@ -236,6 +242,7 @@ fn lower_one(node: &SceneNode) -> Plan {
             mods,
         },
         "button" | "navlink" => Plan::Button {
+            id: node.id.clone(),
             style: node
                 .props
                 .button_style
@@ -296,6 +303,7 @@ fn lower_one(node: &SceneNode) -> Plan {
             mods,
         },
         "navstack" => Plan::Nav {
+            id: node.id.clone(),
             title: node
                 .props
                 .nav_title
@@ -310,12 +318,14 @@ fn lower_one(node: &SceneNode) -> Plan {
             mods,
         },
         "textfield" => Plan::Field {
+            id: node.id.clone(),
             text: node.props.text.clone().unwrap_or_default(),
             placeholder: node.props.placeholder.clone().unwrap_or_default(),
             color: node.props.color.map(Paint::from_rgba),
             mods,
         },
         "toggle" => Plan::Toggle {
+            id: node.id.clone(),
             title: node
                 .props
                 .title
@@ -333,6 +343,7 @@ fn lower_one(node: &SceneNode) -> Plan {
             mods,
         },
         "picker" => Plan::Picker {
+            id: node.id.clone(),
             style: node
                 .props
                 .picker_style
@@ -445,6 +456,7 @@ fn collect_sheets(node: &SceneNode) -> Vec<Plan> {
 fn walk_sheets(node: &SceneNode, out: &mut Vec<Plan>) {
     if node.kind == "sheet" {
         out.push(Plan::Sheet {
+            id: node.id.clone(),
             fill: node.props.fill.or(node.props.color).map(Paint::from_rgba),
             children: node.children.iter().flat_map(lower_list).collect(),
         });

@@ -9,6 +9,11 @@ let package = Package(
         .library(name: "PreviewRuntime", targets: ["PreviewRuntime"]),
         .library(name: "MapKit", targets: ["MapKit"]),
         .library(name: "CoreLocation", targets: ["CoreLocation"]),
+        .library(
+            name: "PreviewStack",
+            type: .dynamic,
+            targets: ["CoreLocation", "SwiftUI", "MapKit", "PreviewRuntime"]
+        ),
         .library(name: "ClearAirLike", targets: ["ClearAirLike"]),
         .library(name: "ClearAirLikeMap", targets: ["ClearAirLikeMap"]),
     ],
