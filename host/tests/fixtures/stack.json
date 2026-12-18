@@ -1,0 +1,33 @@
+{
+  "id": "root",
+  "kind": "navstack",
+  "props": {
+    "navTitle": "ClearAir",
+    "color": {"r": 0, "g": 0, "b": 0, "a": 1},
+    "fill": {"r": 1, "g": 1, "b": 1, "a": 1},
+    "bar": {"r": 0.95, "g": 0.95, "b": 0.97, "a": 1}
+  },
+  "children": [
+    {
+      "id": "col",
+      "kind": "vstack",
+      "props": {"alignment": "leading", "spacing": 12},
+      "children": [
+        {
+          "id": "label",
+          "kind": "text",
+          "props": {"text": "Harbor", "view": "Text", "fontSize": 17, "fontWeight": 400, "color": {"r": 0, "g": 0, "b": 0, "a": 1}},
+          "mods": [{"type": "padding", "amount": 8, "edges": ["top", "leading", "bottom", "trailing"]}]
+        },
+        {
+          "id": "go",
+          "kind": "button",
+          "props": {"view": "Button", "buttonStyle": "borderedProminent", "tint": {"r": 0, "g": 0.48, "b": 1, "a": 1}, "action": "tap"},
+          "children": [
+            {"id": "go-t", "kind": "text", "props": {"text": "About", "view": "Text", "fontSize": 17, "fontWeight": 600, "color": {"r": 1, "g": 1, "b": 1, "a": 1}}}
+          ]
+        }
+      ]
+    }
+  ]
+}

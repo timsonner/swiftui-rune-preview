@@ -1,0 +1,8 @@
+.build/
+.preview/
+.swiftpm/
+host/target/
+*.so
+*.png
+*.o
+.DS_Store
