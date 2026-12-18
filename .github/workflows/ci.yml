@@ -14,7 +14,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential ca-certificates clang cmake curl pkg-config xz-utils \
             libcurl4-openssl-dev libncurses6 libpython3.12 libsqlite3-0 libxml2-dev \
-            libz3-4 zlib1g-dev mesa-vulkan-drivers
+            libz3-4 zlib1g-dev mesa-vulkan-drivers \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 xvfb x11-utils
       - name: Swift 6.3.3
         run: |
           curl -fsSL -o /tmp/swift.tar.gz \

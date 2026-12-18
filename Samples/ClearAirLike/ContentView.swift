@@ -30,6 +30,7 @@ struct PlaceDetail: View {
 struct ContentView: View {
     @State var query = ""
     @State var alerts = true
+    @State var starred = false
     @State var showAbout = false
     var places: [Place] {
         let all = [
@@ -58,6 +59,8 @@ struct ContentView: View {
                     }
                 }
                 Toggle("Alerts", isOn: $alerts)
+                Button(starred ? "Starred" : "Star") { starred.toggle() }
+                    .buttonStyle(.bordered)
                 Button("About") { showAbout = true }
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)

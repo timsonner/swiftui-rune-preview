@@ -41,6 +41,21 @@ public func preview_event(_ handle: UnsafeMutableRawPointer?, _ json: UnsafePoin
     return box.publish(box.session.handleJSON(text))
 }
 
+@_cdecl("preview_state")
+public func preview_state(_ handle: UnsafeMutableRawPointer?) -> UnsafeMutablePointer<CChar>? {
+    guard let handle else { return nil }
+    let box = Unmanaged<GuestBox>.fromOpaque(handle).takeUnretainedValue()
+    return box.publish(box.session.exportStateJSON())
+}
+
+@_cdecl("preview_restore")
+public func preview_restore(_ handle: UnsafeMutableRawPointer?, _ json: UnsafePointer<CChar>?) {
+    guard let handle else { return }
+    let box = Unmanaged<GuestBox>.fromOpaque(handle).takeUnretainedValue()
+    let text = json.map { String(cString: $0) } ?? "{}"
+    box.session.importStateJSON(text)
+}
+
 @_cdecl("preview_shutdown")
 public func preview_shutdown(_ handle: UnsafeMutableRawPointer?) {
     guard let handle else { return }

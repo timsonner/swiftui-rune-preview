@@ -98,6 +98,15 @@ public final class State<Value>: DynamicProperty {
     }
     public func bind(_ ctx: RenderContext, label: String) {
         key = ctx.path + "." + label
+        if let codec = StateCodecs.make(&storage), let key {
+            ctx.session.codecs[key] = codec
+            if let pending = ctx.session.pendingRestore.removeValue(forKey: key),
+               let decoded = codec.decode(pending) as? Value {
+                storage = decoded
+                ctx.session.boxes[key] = decoded
+                return
+            }
+        }
         if sessionValue(ctx) == nil {
             ctx.session.boxes[key!] = storage
         } else if let stored = sessionValue(ctx) {
@@ -169,6 +178,8 @@ public final class Environment<Value>: DynamicProperty {
 
 public final class PreviewSession {
     public var boxes: [String: Any] = [:]
+    var codecs: [String: StateCodec] = [:]
+    var pendingRestore: [String: Persisted] = [:]
     var actions: [String: () -> Void] = [:]
     var textSetters: [String: (String) -> Void] = [:]
     var boolSetters: [String: (Bool) -> Void] = [:]

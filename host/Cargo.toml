@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 libloading = "0.8"
+notify = "6"
 png = "0.17"
 rune = { git = "https://github.com/anomalyco/rune", rev = "054c42a854eee9f7fe5caae44c1cc75b1b078b7d" }
 serde = { version = "1", features = ["derive"] }
