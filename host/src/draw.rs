@@ -11,13 +11,20 @@ struct DrawEnv<'a> {
     resource_dir: &'a Path,
     symbol_dir: &'a Path,
     host: Option<&'a HostState>,
+    theme: &'a str,
 }
 
-pub fn draw_root(scene: &SceneNode, resource_dir: &Path, symbol_dir: &Path) -> rune::El {
+pub fn draw_root(
+    scene: &SceneNode,
+    resource_dir: &Path,
+    symbol_dir: &Path,
+    theme: &str,
+) -> rune::El {
     let env = DrawEnv {
         resource_dir,
         symbol_dir,
         host: None,
+        theme,
     };
     let mut root = draw(&lower_root(scene), &env);
     root = root.w_full().h_full();
@@ -29,6 +36,7 @@ pub fn draw_window(state: &HostState, _: &mut rune::Cx<HostState>) -> rune::El {
         resource_dir: &state.resource_dir,
         symbol_dir: &state.symbol_dir,
         host: Some(state),
+        theme: &state.theme,
     };
     let mut page = rune::col()
         .w_full()
@@ -319,14 +327,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
             match style.as_str() {
                 "borderedProminent" => el = el.fill(paint(*tint)),
                 "plain" => {}
-                _ => {
-                    el = el.fill(Color {
-                        r: 0.93,
-                        g: 0.93,
-                        b: 0.95,
-                        a: 1.0,
-                    })
-                }
+                _ => el = el.fill(default_button_fill(draw_theme(env))),
             }
             for child in children {
                 el.push_child(draw(child, env));
@@ -485,12 +486,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
                         .px(12.0)
                         .py(10.0)
                         .radius(10.0)
-                        .fill(Color {
-                            r: 0.95,
-                            g: 0.95,
-                            b: 0.97,
-                            a: 1.0,
-                        });
+                        .fill(field_surface(draw_theme(env)));
                     el.push_child(input);
                     return apply_mods(el, mods);
                 }
@@ -521,12 +517,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
                 .px(12.0)
                 .py(10.0)
                 .radius(10.0)
-                .fill(Color {
-                    r: 0.95,
-                    g: 0.95,
-                    b: 0.97,
-                    a: 1.0,
-                });
+                .fill(field_surface(draw_theme(env)));
             el.push_child(
                 rune::text(shown)
                     .font(TextStyle::new(17.0, 400.0))
@@ -605,12 +596,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
                         a: 1.0,
                     })
                 } else {
-                    chip.fill(Color {
-                        r: 0.92,
-                        g: 0.92,
-                        b: 0.94,
-                        a: 1.0,
-                    })
+                    chip.fill(picker_chip_surface(draw_theme(env)))
                 };
                 let ink = if selected {
                     Color {
@@ -620,12 +606,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
                         a: 1.0,
                     }
                 } else {
-                    Color {
-                        r: 0.1,
-                        g: 0.1,
-                        b: 0.12,
-                        a: 1.0,
-                    }
+                    picker_chip_ink_unselected(draw_theme(env))
                 };
                 chip.push_child(
                     rune::text(label.clone())
@@ -917,6 +898,90 @@ fn paint(color: Paint) -> Color {
     }
 }
 
+fn draw_theme<'a>(env: &'a DrawEnv<'_>) -> &'a str {
+    if let Some(host) = env.host {
+        &host.theme
+    } else {
+        env.theme
+    }
+}
+
+fn theme_is_dark(theme: &str) -> bool {
+    theme == "dark"
+}
+
+pub(crate) fn default_button_fill(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.22,
+            g: 0.22,
+            b: 0.26,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.93,
+            g: 0.93,
+            b: 0.95,
+            a: 1.0,
+        }
+    }
+}
+
+fn field_surface(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.22,
+            g: 0.22,
+            b: 0.26,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.95,
+            g: 0.95,
+            b: 0.97,
+            a: 1.0,
+        }
+    }
+}
+
+fn picker_chip_surface(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.28,
+            g: 0.28,
+            b: 0.32,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.92,
+            g: 0.92,
+            b: 0.94,
+            a: 1.0,
+        }
+    }
+}
+
+fn picker_chip_ink_unselected(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.92,
+            g: 0.92,
+            b: 0.95,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.1,
+            g: 0.1,
+            b: 0.12,
+            a: 1.0,
+        }
+    }
+}
+
 fn symbol(name: &str, symbol_dir: &Path) -> rune::El {
     let file = symbol_dir.join(format!("{name}.svg"));
     if let Ok(svg) = fs::read_to_string(&file) {
@@ -992,4 +1057,22 @@ fn load_png(path: &Path) -> Option<rune::Pixels> {
         _ => return None,
     };
     Some(rune::Pixels::from_rgba(info.width, info.height, rgba))
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    fn luminance(color: &Color) -> f32 {
+        0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
+    }
+
+    #[test]
+    fn default_button_fill_matches_theme() {
+        let light = default_button_fill("light");
+        let dark = default_button_fill("dark");
+        assert!(luminance(&dark) < 0.35);
+        assert!(luminance(&light) > 0.85);
+        assert!(luminance(&dark) + 0.2 < luminance(&light));
+    }
 }

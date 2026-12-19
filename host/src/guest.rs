@@ -645,7 +645,8 @@ fn which(bin: &str) -> Result<PathBuf, String> {
 }
 
 pub fn swift_lib_dir(swift: &Path) -> Result<PathBuf, String> {
-    let usr = swift
+    let resolved = fs::canonicalize(swift).unwrap_or_else(|_| swift.to_path_buf());
+    let usr = resolved
         .parent()
         .and_then(|p| p.parent())
         .ok_or("swift layout")?;
@@ -753,5 +754,22 @@ mod tests {
         let second = next_index(&dir).unwrap();
         assert!(second > first);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn swift_lib_dir_follows_canonical_swift_binary() {
+        let root = std::env::temp_dir().join(format!("swiftui-swift-lib-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let real_bin = root.join("real/usr/bin/swift");
+        let lib_dir = root.join("real/usr/lib/swift/linux");
+        fs::create_dir_all(real_bin.parent().unwrap()).unwrap();
+        fs::create_dir_all(&lib_dir).unwrap();
+        fs::write(&real_bin, b"").unwrap();
+        let link_bin = root.join("bin/swift");
+        fs::create_dir_all(link_bin.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&real_bin, &link_bin).unwrap();
+        let found = swift_lib_dir(&link_bin).unwrap();
+        assert_eq!(found, lib_dir);
+        let _ = fs::remove_dir_all(&root);
     }
 }

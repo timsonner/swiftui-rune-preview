@@ -98,6 +98,7 @@ fn run() -> Result<(), String> {
             scene: scene.clone(),
             resource_dir: package.clone(),
             symbol_dir: symbol_dir.clone(),
+            theme: args.theme.clone(),
         };
         snap(state, png, args.size, args.scale, &args.theme)?;
         let (width, height) = png_size(png)?;
@@ -168,10 +169,16 @@ struct SnapState {
     scene: SceneNode,
     resource_dir: PathBuf,
     symbol_dir: PathBuf,
+    theme: String,
 }
 
 fn draw_snap(state: &SnapState, _: &mut rune::Cx<SnapState>) -> rune::El {
-    draw_root(&state.scene, &state.resource_dir, &state.symbol_dir)
+    draw_root(
+        &state.scene,
+        &state.resource_dir,
+        &state.symbol_dir,
+        &state.theme,
+    )
 }
 
 fn snap(

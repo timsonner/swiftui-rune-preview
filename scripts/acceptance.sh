@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+xvfb_pid=""
 cleanup() {
   if [[ -n "${wpid:-}" ]]; then
     kill "$wpid" 2>/dev/null || true
     wait "$wpid" 2>/dev/null || true
+  fi
+  if [[ -n "${xvfb_pid:-}" ]]; then
+    kill "$xvfb_pid" 2>/dev/null || true
+    wait "$xvfb_pid" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT
@@ -201,12 +206,22 @@ print(lib2)
 PY
 rm -rf "$idx"
 
-if ! command -v Xvfb >/dev/null; then
-  echo "Xvfb missing"
-  exit 1
-fi
-if ! xdpyinfo >/dev/null 2>&1; then
+has_live_display() {
+  if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" && -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]]; then
+    return 0
+  fi
+  if command -v xdpyinfo >/dev/null 2>&1 && xdpyinfo >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+if ! has_live_display; then
+  if ! command -v Xvfb >/dev/null; then
+    echo "Xvfb missing"
+    exit 1
+  fi
   Xvfb :98 -screen 0 1280x900x24 >/tmp/xvfb.log 2>&1 &
+  xvfb_pid=$!
   export DISPLAY=:98
   sleep 0.5
 fi
