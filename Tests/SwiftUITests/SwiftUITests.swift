@@ -1,3 +1,5 @@
+import Combine
+import CoreLocation
 import SwiftUI
 import XCTest
 
@@ -174,4 +176,69 @@ final class SwiftUITests: XCTestCase {
         XCTAssertGreaterThan(ActiveRender.observationChanges, before)
         XCTAssertTrue(session.renderJSON().contains("Updated"), session.lastJSON)
     }
+
+    func testExpandedControlsAndLayout() {
+        let session = PreviewSession(factory: { GalleryProbe() })
+        let json = session.renderJSON()
+        XCTAssertTrue(json.contains("\"kind\":\"slider\""), json)
+        XCTAssertTrue(json.contains("\"kind\":\"stepper\""), json)
+        XCTAssertTrue(json.contains("\"kind\":\"secureField\""), json)
+        XCTAssertTrue(json.contains("\"kind\":\"tabView\""), json)
+        XCTAssertTrue(json.contains("\"kind\":\"disclosureGroup\""), json)
+        XCTAssertTrue(json.contains("teal") || json.contains("0.188"), json)
+        let slider = session.ids(kind: "slider").first ?? ""
+        session.send(type: "setValue", id: slider, text: "0.8")
+        XCTAssertTrue(session.lastJSON.contains("0.8"), session.lastJSON)
+        let stepper = session.ids(kind: "stepper").first ?? ""
+        session.send(type: "tap", id: stepper)
+        XCTAssertTrue(session.lastJSON.contains("\"value\":3") || session.lastJSON.contains("\"value\":3.0"), session.lastJSON)
+        let disclosure = session.ids(kind: "disclosureGroup").first ?? ""
+        session.send(type: "tap", id: disclosure)
+        XCTAssertTrue(session.lastJSON.contains("Details"), session.lastJSON)
+    }
+
+    func testCombineAndLocationStubs() {
+        let subject = CurrentValueSubject<Int, Never>(2)
+        XCTAssertEqual(subject.value, 2)
+        subject.send(4)
+        XCTAssertEqual(subject.value, 4)
+        let manager = CLLocationManager()
+        XCTAssertEqual(manager.authorizationStatus, .authorizedWhenInUse)
+        XCTAssertEqual(kCLLocationAccuracyBest, -1)
+        let app = ProbeApp()
+        let session = PreviewSession(anyView: { app.body.rootView() })
+        XCTAssertTrue(session.renderJSON().contains("Window"), session.lastJSON)
+    }
 }
+
+struct GalleryProbe: View {
+    @State var amount = 0.4
+    @State var steps = 2
+    @State var secret = ""
+    @State var tab = 0
+    @State var expanded = false
+    var body: some View {
+        VStack {
+            SecureField("Secret", text: $secret)
+            Slider(value: $amount, in: 0...1)
+            Stepper("Steps", value: $steps, in: 0...8)
+            TabView(selection: $tab) {
+                Text("One").tag(0)
+                Text("Two").tag(1)
+            }
+            DisclosureGroup("More", isExpanded: $expanded) {
+                Text("Details")
+            }
+            Color.teal.frame(height: 8)
+        }
+    }
+}
+
+struct ProbeApp: App {
+    var body: some Scene {
+        WindowGroup {
+            Text("Window")
+        }
+    }
+}
+

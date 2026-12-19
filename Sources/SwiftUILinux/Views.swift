@@ -2,6 +2,23 @@ public struct Text: View {
     var content: String
     public init(_ content: String) { self.content = content }
     public init<S: StringProtocol>(_ content: S) { self.content = String(content) }
+    public init(_ date: Date, style: TextDateStyle) {
+        let formatter = DateFormatter()
+        if style == .time {
+            formatter.timeStyle = .short
+            formatter.dateStyle = .none
+        } else if style == .date {
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+        } else {
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .short
+        }
+        self.content = formatter.string(from: date)
+    }
+    public static func + (lhs: Text, rhs: Text) -> Text {
+        Text(lhs.content + rhs.content)
+    }
     public var body: Never { fatalError("Text") }
     public func renderTree(_ ctx: RenderContext) -> SceneNode {
         let font = ctx.env.font ?? .body
@@ -23,13 +40,26 @@ public struct Text: View {
 public struct Button<Label: View>: View {
     var label: Label
     var action: () -> Void
+    var role: ButtonRole?
     public init(_ title: String, action: @escaping () -> Void) where Label == Text {
         self.label = Text(title)
         self.action = action
+        self.role = nil
+    }
+    public init(_ title: String, role: ButtonRole?, action: @escaping () -> Void) where Label == Text {
+        self.label = Text(title)
+        self.action = action
+        self.role = role
     }
     public init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.action = action
         self.label = label()
+        self.role = nil
+    }
+    public init(role: ButtonRole?, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.action = action
+        self.label = label()
+        self.role = role
     }
     public var body: Never { fatalError("Button") }
     public func renderTree(_ ctx: RenderContext) -> SceneNode {
@@ -44,6 +74,10 @@ public struct Button<Label: View>: View {
         props.buttonStyle = ctx.env.buttonStyle
         props.tint = (ctx.env.tint ?? .systemBlue).resolve(ctx.env.colorScheme)
         props.disabled = !ctx.env.isEnabled
+        props.role = role?.name
+        if role?.name == "destructive" {
+            props.tint = Color.red.resolve(ctx.env.colorScheme)
+        }
         return SceneNode(id: ctx.path, kind: "button", props: props, children: [label.renderTree(labelCtx)])
     }
 }
@@ -76,9 +110,15 @@ public struct Image: View {
     var name: String?
     var systemName: String?
     var isResizable = false
+    var rendering = "original"
     public init(_ name: String) {
         self.name = name
         self.systemName = nil
+    }
+    public init(_ name: String, bundle: Bundle?) {
+        self.name = name
+        self.systemName = nil
+        _ = bundle
     }
     public init(systemName: String) {
         self.name = nil
@@ -89,15 +129,28 @@ public struct Image: View {
         copy.isResizable = true
         return copy
     }
+    public func scaledToFit() -> some View { self }
+    public func scaledToFill() -> some View { self }
+    public func renderingMode(_ mode: ImageRenderingMode) -> Image {
+        var copy = self
+        copy.rendering = mode == .template ? "template" : "original"
+        return copy
+    }
+    public func symbolRenderingMode(_ mode: SymbolRenderingMode) -> Image {
+        _ = mode
+        return self
+    }
     public var body: Never { fatalError("Image") }
     public func renderTree(_ ctx: RenderContext) -> SceneNode {
         var props = SceneProps()
         props.view = "Image"
         if let systemName {
             props.systemName = systemName
+            props.style = rendering
             return SceneNode(id: ctx.path, kind: "symbol", props: props)
         }
         props.name = name
+        props.style = rendering
         return SceneNode(id: ctx.path, kind: "image", props: props)
     }
 }
@@ -155,6 +208,7 @@ public struct Toggle<Label: View>: View {
         props.isOn = binding.wrappedValue
         props.tint = (ctx.env.tint ?? .systemBlue).resolve(ctx.env.colorScheme)
         props.color = (ctx.env.foreground ?? .primary).resolve(ctx.env.colorScheme)
+        props.style = ctx.env.toggleStyle
         var children: [SceneNode] = []
         if let label { children = [label.renderTree(ctx.child(0))] }
         return SceneNode(id: ctx.path, kind: "toggle", props: props, children: children)
@@ -454,23 +508,45 @@ public struct List<Content: View>: View {
     }
 }
 
-public struct Section<Content: View, Header: View>: View {
+public struct Section<Content: View, Header: View, Footer: View>: View {
     var content: Content
     var header: Header?
+    var footer: Footer?
     var title: String
-    public init(@ViewBuilder content: () -> Content) where Header == EmptyView {
+    public init(@ViewBuilder content: () -> Content) where Header == EmptyView, Footer == EmptyView {
         self.content = content()
         self.header = nil
+        self.footer = nil
         self.title = ""
     }
-    public init(_ title: String, @ViewBuilder content: () -> Content) where Header == Text {
+    public init(_ title: String, @ViewBuilder content: () -> Content) where Header == Text, Footer == EmptyView {
         self.content = content()
         self.header = nil
+        self.footer = nil
         self.title = title
     }
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) {
+    public init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) where Header == Text {
+        self.content = content()
+        self.header = nil
+        self.footer = footer()
+        self.title = title
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) where Footer == EmptyView {
         self.content = content()
         self.header = header()
+        self.footer = nil
+        self.title = ""
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content()
+        self.header = header()
+        self.footer = footer()
+        self.title = ""
+    }
+    public init(header: Header, footer: Footer, @ViewBuilder content: () -> Content) {
+        self.content = content()
+        self.header = header
+        self.footer = footer
         self.title = ""
     }
     public var body: Never { fatalError("Section") }
@@ -481,6 +557,7 @@ public struct Section<Content: View, Header: View>: View {
         props.header = title
         var children = flattenNodes(built)
         if let header { children.insert(header.renderTree(ctx.child("header")), at: 0) }
+        if let footer { children.append(footer.renderTree(ctx.child("footer"))) }
         return SceneNode(id: ctx.path, kind: "section", props: props, children: children)
     }
 }

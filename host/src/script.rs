@@ -109,7 +109,7 @@ pub fn resolve(scene: &SceneNode, step: &Step) -> Result<GuestEvent, String> {
             .ok_or_else(|| format!("no {node_kind} matched {}", label.unwrap_or("(first)")))?
     };
     let text = match kind.as_str() {
-        "setText" | "submit" => step.text.clone(),
+        "setText" | "submit" | "setValue" => step.text.clone(),
         _ => None,
     };
     Ok(GuestEvent {
@@ -126,6 +126,7 @@ pub fn resolve(scene: &SceneNode, step: &Step) -> Result<GuestEvent, String> {
 fn default_node_kind(event: &str) -> Option<String> {
     match event {
         "setText" | "submit" => Some("textfield".to_string()),
+        "setValue" => Some("slider".to_string()),
         "navPop" => Some("navstack".to_string()),
         "dismissSheet" => Some("sheet".to_string()),
         _ => None,

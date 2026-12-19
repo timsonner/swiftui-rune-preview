@@ -37,8 +37,24 @@ public struct EnvironmentValues {
     public var lineLimit: Int?
     public var buttonStyle: String = "automatic"
     public var pickerStyle: String = "menu"
+    public var toggleStyle: String = "switch"
+    public var tabStyle: String = "automatic"
     public var objects: [ObjectIdentifier: Any] = [:]
+    public var locale: Locale = Locale.current
+    public var calendar: Calendar = Calendar.current
+    public var timeZone: TimeZone = TimeZone.current
+    public var horizontalSizeClass: UserInterfaceSizeClass? = .regular
+    public var verticalSizeClass: UserInterfaceSizeClass? = .regular
+    public var scenePhase: ScenePhase = .active
+    public var editMode: EditMode = .inactive
+    public var openURL: OpenURLAction = OpenURLAction()
+    public var refresh: RefreshAction? = RefreshAction()
+    public var custom: [ObjectIdentifier: Any] = [:]
     public init() {}
+    public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
+        get { custom[ObjectIdentifier(K.self)] as? K.Value ?? K.defaultValue }
+        set { custom[ObjectIdentifier(K.self)] = newValue }
+    }
 }
 
 public struct RenderContext {
@@ -184,6 +200,8 @@ public final class PreviewSession {
     var textSetters: [String: (String) -> Void] = [:]
     var boolSetters: [String: (Bool) -> Void] = [:]
     var selectSetters: [String: (AnyHashable) -> Void] = [:]
+    var doubleSetters: [String: (Double) -> Void] = [:]
+    var destinations: [String: (Any, RenderContext) -> SceneNode] = [:]
     var nav: [String: [NavItem]] = [:]
     var navTitle: [String: String] = [:]
     var navPopExtra: [String: () -> Void] = [:]
@@ -213,6 +231,7 @@ public final class PreviewSession {
         textSetters.removeAll()
         boolSetters.removeAll()
         selectSetters.removeAll()
+        doubleSetters.removeAll()
         ActiveRender.session = self
         let root = factory()
         let ctx = RenderContext(path: "root", env: env, session: self, navID: nil)
@@ -244,6 +263,8 @@ public final class PreviewSession {
             if let value { boolSetters[id]?(value) }
         case "select":
             if let tag { selectSetters[id]?(AnyHashable(tag)) }
+        case "setValue":
+            if let text, let number = Double(text) { doubleSetters[id]?(number) }
         case "navPop":
             if var stack = nav[id], !stack.isEmpty {
                 stack.removeLast()
@@ -278,6 +299,15 @@ public final class PreviewSession {
             if let tag = event.tag { selectSetters[event.id ?? ""]?(AnyHashable(tag)) }
             return renderJSON()
         }
+        if event.type == "setValue" {
+            ActiveRender.session = self
+            if let text = event.text, let number = Double(text) {
+                doubleSetters[event.id ?? ""]?(number)
+            } else if let number = event.number {
+                doubleSetters[event.id ?? ""]?(number)
+            }
+            return renderJSON()
+        }
         return send(type: event.type, id: event.id ?? "", text: event.text, value: event.value, tag: event.tag)
     }
     public func ids(kind: String) -> [String] {
@@ -300,6 +330,7 @@ struct PreviewEvent: Decodable {
     var tag: String?
     var colorScheme: String?
     var dynamicType: String?
+    var number: Double?
 }
 
 public enum PreviewCatalog {

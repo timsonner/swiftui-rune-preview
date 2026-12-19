@@ -370,12 +370,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
                 el.push_child(
                     rune::text(header.clone())
                         .font(TextStyle::new(13.0, 600.0))
-                        .color(Color {
-                            r: 0.35,
-                            g: 0.35,
-                            b: 0.4,
-                            a: 1.0,
-                        }),
+                        .color(theme_muted(draw_theme(env))),
                 );
             }
             for child in children {
@@ -679,6 +674,375 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
             }
             apply_mods(el, mods)
         }
+        Plan::Slider {
+            id,
+            value,
+            min,
+            max,
+            tint,
+            mods,
+        } => {
+            let span = if *max > *min { *max - *min } else { 1.0 };
+            let frac = ((*value - *min) / span).clamp(0.0, 1.0);
+            let mut bar = rune::row().w_full().h(8.0).radius(4.0);
+            bar.push_child(rune::el().h(8.0).grow(frac.max(0.02)).fill(paint(*tint)));
+            bar.push_child(
+                rune::el()
+                    .h(8.0)
+                    .grow((1.0 - frac).max(0.02))
+                    .fill(field_surface(draw_theme(env))),
+            );
+            if env.host.is_some() {
+                let hit = id.clone();
+                bar = bar.key(hit.clone()).on_press(move |s: &mut HostState| {
+                    s.pending.push(Cmd::Tap(hit.clone()));
+                });
+            }
+            apply_mods(bar, mods)
+        }
+        Plan::Stepper {
+            id,
+            title,
+            value,
+            mods,
+        } => {
+            let ink = theme_ink(draw_theme(env));
+            let mut row = rune::row().w_full().items_center().gap(8.0);
+            row.push_child(
+                rune::text(title.clone())
+                    .font(TextStyle::new(17.0, 400.0))
+                    .color(ink)
+                    .grow(1.0),
+            );
+            row.push_child(
+                rune::text(format!("{value:.0}"))
+                    .font(TextStyle::new(17.0, 600.0))
+                    .color(ink),
+            );
+            let mut plus = rune::el()
+                .px(10.0)
+                .py(6.0)
+                .radius(8.0)
+                .fill(default_button_fill(draw_theme(env)));
+            plus.push_child(rune::text("+").font(TextStyle::new(17.0, 600.0)).color(ink));
+            row.push_child(plus);
+            if env.host.is_some() {
+                let hit = id.clone();
+                row = row.key(hit.clone()).on_press(move |s: &mut HostState| {
+                    s.pending.push(Cmd::Tap(hit.clone()));
+                });
+            }
+            apply_mods(row, mods)
+        }
+        Plan::Gauge {
+            title,
+            value,
+            min,
+            max,
+            tint,
+            mods,
+        } => {
+            let span = if *max > *min { *max - *min } else { 1.0 };
+            let frac = ((*value - *min) / span).clamp(0.0, 1.0);
+            let mut col = rune::col().w_full().gap(6.0);
+            if !title.is_empty() {
+                col.push_child(
+                    rune::text(title.clone())
+                        .font(TextStyle::new(13.0, 400.0))
+                        .color(theme_ink(draw_theme(env))),
+                );
+            }
+            let mut bar = rune::row().w_full().h(8.0).radius(4.0);
+            bar.push_child(rune::el().h(8.0).grow(frac.max(0.02)).fill(paint(*tint)));
+            bar.push_child(
+                rune::el()
+                    .h(8.0)
+                    .grow((1.0 - frac).max(0.02))
+                    .fill(field_surface(draw_theme(env))),
+            );
+            col.push_child(bar);
+            apply_mods(col, mods)
+        }
+        Plan::SecureField {
+            id,
+            text,
+            placeholder,
+            color,
+            mods,
+        } => {
+            let shown = if text.is_empty() {
+                placeholder.clone()
+            } else {
+                "*".repeat(text.chars().count())
+            };
+            field_like(
+                env,
+                FieldDraw {
+                    id,
+                    text,
+                    placeholder,
+                    color: *color,
+                    mods,
+                    masked: Some(shown),
+                    multiline: false,
+                },
+            )
+        }
+        Plan::TextEditor {
+            id,
+            text,
+            color,
+            mods,
+        } => field_like(
+            env,
+            FieldDraw {
+                id,
+                text,
+                placeholder: "",
+                color: *color,
+                mods,
+                masked: None,
+                multiline: true,
+            },
+        ),
+        Plan::TabView {
+            id,
+            selected,
+            tabs,
+            fill,
+            bar,
+            children,
+            mods,
+        } => {
+            let page_fill = fill.map(paint).unwrap_or(theme_page(draw_theme(env)));
+            let bar_fill = bar.map(paint).unwrap_or(field_surface(draw_theme(env)));
+            let mut page = rune::col().w_full().h_full().fill(page_fill);
+            let mut body = rune::col().w_full().grow(1.0).min_h(0.0);
+            for child in children {
+                body.push_child(draw(child, env));
+            }
+            page.push_child(body);
+            let mut tabs_row = rune::row().w_full().h(48.0).fill(bar_fill).items_center();
+            for (tag, label) in tabs {
+                let selected_tab = tag == selected;
+                let mut chip = rune::el().px(10.0).py(8.0).grow(1.0);
+                chip.push_child(
+                    rune::text(label.clone())
+                        .font(TextStyle::new(
+                            12.0,
+                            if selected_tab { 700.0 } else { 400.0 },
+                        ))
+                        .color(if selected_tab {
+                            Color {
+                                r: 0.0,
+                                g: 0.48,
+                                b: 1.0,
+                                a: 1.0,
+                            }
+                        } else {
+                            theme_ink(draw_theme(env))
+                        }),
+                );
+                if env.host.is_some() {
+                    let hit = id.clone();
+                    let tag_hit = tag.clone();
+                    chip =
+                        chip.key(format!("{hit}/{tag_hit}"))
+                            .on_press(move |s: &mut HostState| {
+                                s.pending.push(Cmd::Select {
+                                    id: hit.clone(),
+                                    tag: tag_hit.clone(),
+                                });
+                            });
+                }
+                tabs_row.push_child(chip);
+            }
+            page.push_child(tabs_row);
+            apply_mods(page, mods)
+        }
+        Plan::Menu { id, children, mods } => {
+            let mut col = rune::col().gap(6.0).w_full();
+            for (index, child) in children.iter().enumerate() {
+                if index == 0 {
+                    let mut label = draw(child, env);
+                    if env.host.is_some() {
+                        let hit = id.clone();
+                        label = label.key(hit.clone()).on_press(move |s: &mut HostState| {
+                            s.pending.push(Cmd::Tap(hit.clone()));
+                        });
+                    }
+                    col.push_child(label);
+                } else {
+                    col.push_child(draw(child, env));
+                }
+            }
+            apply_mods(col, mods)
+        }
+        Plan::Link {
+            title_children,
+            mods,
+        } => {
+            let mut row = rune::row().gap(4.0);
+            for child in title_children {
+                row.push_child(draw(child, env));
+            }
+            apply_mods(row, mods)
+        }
+        Plan::Disclosure {
+            id,
+            title,
+            expanded,
+            children,
+            mods,
+        } => {
+            let mut col = rune::col().w_full().gap(6.0);
+            let mark = if *expanded { "v" } else { ">" };
+            let mut header = rune::row().w_full().items_center().gap(8.0);
+            header.push_child(
+                rune::text(format!("{mark} {title}"))
+                    .font(TextStyle::new(17.0, 600.0))
+                    .color(theme_ink(draw_theme(env))),
+            );
+            if env.host.is_some() {
+                let hit = id.clone();
+                header = header.key(hit.clone()).on_press(move |s: &mut HostState| {
+                    s.pending.push(Cmd::Tap(hit.clone()));
+                });
+            }
+            col.push_child(header);
+            if *expanded {
+                for child in children.iter().skip(1) {
+                    col.push_child(draw(child, env));
+                }
+            }
+            apply_mods(col, mods)
+        }
+        Plan::GroupBox {
+            title,
+            fill,
+            children,
+            mods,
+        } => {
+            let mut col = rune::col()
+                .w_full()
+                .padding(12.0)
+                .gap(8.0)
+                .radius(12.0)
+                .fill(fill.map(paint).unwrap_or(field_surface(draw_theme(env))));
+            if !title.is_empty() {
+                col.push_child(
+                    rune::text(title.clone())
+                        .font(TextStyle::new(13.0, 600.0))
+                        .color(theme_muted(draw_theme(env))),
+                );
+            }
+            for child in children {
+                col.push_child(draw(child, env));
+            }
+            apply_mods(col, mods)
+        }
+        Plan::Labeled { children, mods } => {
+            let mut row = rune::row().w_full().items_center().gap(8.0);
+            for (index, child) in children.iter().enumerate() {
+                let mut item = draw(child, env);
+                if index == 0 {
+                    item = item.grow(1.0);
+                }
+                row.push_child(item);
+            }
+            apply_mods(row, mods)
+        }
+        Plan::Unavailable {
+            title,
+            children,
+            mods,
+        } => {
+            let mut col = rune::col().w_full().padding(16.0).gap(8.0).items_center();
+            if !title.is_empty() {
+                col.push_child(
+                    rune::text(title.clone())
+                        .font(TextStyle::new(20.0, 600.0))
+                        .color(theme_ink(draw_theme(env))),
+                );
+            }
+            for child in children {
+                col.push_child(draw(child, env));
+            }
+            apply_mods(col, mods)
+        }
+        Plan::Gradient {
+            start, end, mods, ..
+        } => {
+            let mut row = rune::row().w_full().h(24.0).radius(8.0);
+            row.push_child(
+                rune::el()
+                    .h(24.0)
+                    .grow(1.0)
+                    .fill(start.map(paint).unwrap_or(Color {
+                        r: 0.0,
+                        g: 0.48,
+                        b: 1.0,
+                        a: 1.0,
+                    })),
+            );
+            row.push_child(
+                rune::el()
+                    .h(24.0)
+                    .grow(1.0)
+                    .fill(end.map(paint).unwrap_or(Color {
+                        r: 0.19,
+                        g: 0.69,
+                        b: 0.78,
+                        a: 1.0,
+                    })),
+            );
+            apply_mods(row, mods)
+        }
+        Plan::DatePicker {
+            title,
+            text,
+            color,
+            mods,
+        } => {
+            let ink = color.map(paint).unwrap_or(theme_ink(draw_theme(env)));
+            let mut row = rune::row().w_full().items_center();
+            row.push_child(
+                rune::text(title.clone())
+                    .font(TextStyle::new(17.0, 400.0))
+                    .color(ink)
+                    .grow(1.0),
+            );
+            row.push_child(
+                rune::text(text.clone())
+                    .font(TextStyle::new(15.0, 400.0))
+                    .color(theme_muted(draw_theme(env))),
+            );
+            apply_mods(row, mods)
+        }
+        Plan::ColorPicker {
+            title,
+            fill,
+            color,
+            mods,
+        } => {
+            let ink = color.map(paint).unwrap_or(theme_ink(draw_theme(env)));
+            let mut row = rune::row().w_full().items_center().gap(8.0);
+            row.push_child(
+                rune::text(title.clone())
+                    .font(TextStyle::new(17.0, 400.0))
+                    .color(ink)
+                    .grow(1.0),
+            );
+            row.push_child(rune::el().size(28.0, 28.0).radius(14.0).fill(
+                fill.map(paint).unwrap_or(Color {
+                    r: 0.19,
+                    g: 0.69,
+                    b: 0.78,
+                    a: 1.0,
+                }),
+            ));
+            apply_mods(row, mods)
+        }
         Plan::Spacer => rune::spacer(),
         Plan::Divider => rune::el().h(1.0).w_full().fill(Color {
             r: 0.5,
@@ -823,6 +1187,11 @@ fn apply_mod(el: rune::El, m: &Mod) -> rune::El {
             el.border(m.width.unwrap_or(1.0), color)
         }
         "hidden" => el.opacity(0.0),
+        "blur" => el.opacity(0.92),
+        "scaleEffect" => el,
+        "rotationEffect" => el,
+        "offset" => el,
+        "clipped" => el,
         "accessibilityLabel" => {
             if let Some(label) = &m.label {
                 el.label(label.clone())
@@ -908,6 +1277,144 @@ fn draw_theme<'a>(env: &'a DrawEnv<'_>) -> &'a str {
 
 fn theme_is_dark(theme: &str) -> bool {
     theme == "dark"
+}
+
+fn theme_ink(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.95,
+            g: 0.95,
+            b: 0.97,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.08,
+            g: 0.08,
+            b: 0.1,
+            a: 1.0,
+        }
+    }
+}
+
+fn theme_muted(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.72,
+            g: 0.72,
+            b: 0.76,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 0.35,
+            g: 0.35,
+            b: 0.4,
+            a: 1.0,
+        }
+    }
+}
+
+fn theme_page(theme: &str) -> Color {
+    if theme_is_dark(theme) {
+        Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        }
+    } else {
+        Color {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 1.0,
+        }
+    }
+}
+
+struct FieldDraw<'a> {
+    id: &'a str,
+    text: &'a str,
+    placeholder: &'a str,
+    color: Option<Paint>,
+    mods: &'a [Mod],
+    masked: Option<String>,
+    multiline: bool,
+}
+
+fn field_like(env: &DrawEnv<'_>, field: FieldDraw<'_>) -> rune::El {
+    if env.host.is_some() {
+        if let Some(edit) = env.host.and_then(|host| host.fields.get(field.id)) {
+            let hit = field.id.to_string();
+            let mut input = rune::text_input(edit, TextStyle::new(17.0, 400.0))
+                .w_full()
+                .key(hit.clone())
+                .placeholder(
+                    field.placeholder.to_string(),
+                    Color {
+                        r: 0.55,
+                        g: 0.55,
+                        b: 0.58,
+                        a: 1.0,
+                    },
+                )
+                .on_edit(edit_access(move |s: &mut HostState| {
+                    crate::hoststate::field_slot(s, &hit)
+                }));
+            if !field.multiline {
+                input = input.single_line();
+            }
+            let mut el = rune::el()
+                .w_full()
+                .px(12.0)
+                .py(10.0)
+                .radius(10.0)
+                .fill(field_surface(draw_theme(env)));
+            if field.multiline {
+                el = el.min_h(72.0);
+            }
+            el.push_child(input);
+            return apply_mods(el, field.mods);
+        }
+    }
+    let empty = field.text.is_empty();
+    let shown = if let Some(masked) = field.masked {
+        if empty {
+            field.placeholder.to_string()
+        } else {
+            masked
+        }
+    } else if empty {
+        field.placeholder.to_string()
+    } else {
+        field.text.to_string()
+    };
+    let ink = if empty {
+        Color {
+            r: 0.55,
+            g: 0.55,
+            b: 0.58,
+            a: 1.0,
+        }
+    } else {
+        field.color.map(paint).unwrap_or(theme_ink(draw_theme(env)))
+    };
+    let mut el = rune::el()
+        .w_full()
+        .px(12.0)
+        .py(10.0)
+        .radius(10.0)
+        .fill(field_surface(draw_theme(env)));
+    if field.multiline {
+        el = el.min_h(72.0);
+    }
+    el.push_child(
+        rune::text(shown)
+            .font(TextStyle::new(17.0, 400.0))
+            .color(ink),
+    );
+    apply_mods(el, field.mods)
 }
 
 pub(crate) fn default_button_fill(theme: &str) -> Color {

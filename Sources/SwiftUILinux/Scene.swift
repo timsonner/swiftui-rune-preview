@@ -1,7 +1,6 @@
 @_exported import Observation
 @_exported import Foundation
-
-public typealias CGFloat = Double
+@_exported import CoreGraphics
 
 public struct RGBA: Codable, Equatable {
     public var r: Double
@@ -59,9 +58,22 @@ public struct SceneProps: Codable {
     public var columns: Int?
     public var action: String?
     public var header: String?
+    public var footer: String?
     public var lineLimit: Int?
     public var monospacedDigit: Bool?
     public var markers: [String] = []
+    public var minValue: Double?
+    public var maxValue: Double?
+    public var step: Double?
+    public var secure: Bool?
+    public var role: String?
+    public var style: String?
+    public var expanded: Bool?
+    public var url: String?
+    public var gradient: String?
+    public var material: String?
+    public var selected: String?
+    public var tabs: [SceneOption] = []
     public init() {}
 }
 
@@ -86,6 +98,8 @@ public struct SceneMod: Codable {
     public var hidden: Bool?
     public var title: String?
     public var label: String?
+    public var scale: Double?
+    public var angle: Double?
     public init() {}
     public init(type: String) {
         self.type = type
@@ -202,6 +216,30 @@ public struct Color: Equatable, ShapeStyle {
     public init(white: Double, opacity: Double = 1) {
         kind = .rgba(RGBA(r: white, g: white, b: white, a: opacity))
     }
+    public init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {
+        let h = hue.truncatingRemainder(dividingBy: 1) * 6
+        let s = min(max(saturation, 0), 1)
+        let v = min(max(brightness, 0), 1)
+        let i = Int(h)
+        let f = h - Double(i)
+        let p = v * (1 - s)
+        let q = v * (1 - s * f)
+        let t = v * (1 - s * (1 - f))
+        let rgb: (Double, Double, Double)
+        switch i % 6 {
+        case 0: rgb = (v, t, p)
+        case 1: rgb = (q, v, p)
+        case 2: rgb = (p, v, t)
+        case 3: rgb = (p, q, v)
+        case 4: rgb = (t, p, v)
+        default: rgb = (v, p, q)
+        }
+        kind = .rgba(RGBA(r: rgb.0, g: rgb.1, b: rgb.2, a: opacity))
+    }
+    public init(_ name: String, bundle: Bundle? = nil) {
+        _ = bundle
+        kind = .semantic(name)
+    }
     init(semantic: String) { kind = .semantic(semantic) }
     public func opacity(_ value: Double) -> Color {
         var resolved = resolve(.light)
@@ -220,9 +258,17 @@ public struct Color: Equatable, ShapeStyle {
     public static let white = Color(red: 1, green: 1, blue: 1)
     public static let black = Color(red: 0, green: 0, blue: 0)
     public static let red = Color(red: 1, green: 0.231, blue: 0.188)
-    public static let blue = Color(semantic: "systemBlue")
-    public static let green = Color(red: 0.204, green: 0.780, blue: 0.349)
     public static let orange = Color(red: 1, green: 0.584, blue: 0)
+    public static let yellow = Color(red: 1, green: 0.800, blue: 0)
+    public static let green = Color(red: 0.204, green: 0.780, blue: 0.349)
+    public static let mint = Color(red: 0, green: 0.780, blue: 0.745)
+    public static let teal = Color(red: 0.188, green: 0.690, blue: 0.780)
+    public static let cyan = Color(red: 0.196, green: 0.678, blue: 0.902)
+    public static let blue = Color(semantic: "systemBlue")
+    public static let indigo = Color(red: 0.345, green: 0.337, blue: 0.839)
+    public static let purple = Color(red: 0.686, green: 0.322, blue: 0.871)
+    public static let pink = Color(red: 1, green: 0.176, blue: 0.333)
+    public static let brown = Color(red: 0.635, green: 0.518, blue: 0.369)
     public static let gray = Color(red: 0.557, green: 0.557, blue: 0.576)
     public static let primary = Color(semantic: "primary")
     public static let secondary = Color(semantic: "secondary")
@@ -244,6 +290,12 @@ public struct Color: Equatable, ShapeStyle {
             return dark ? RGBA(r: 0.110, g: 0.110, b: 0.118, a: 1) : RGBA(r: 0.949, g: 0.949, b: 0.969, a: 1)
         case "separator":
             return dark ? RGBA(r: 0.329, g: 0.329, b: 0.345, a: 0.6) : RGBA(r: 0.235, g: 0.235, b: 0.263, a: 0.29)
+        case "teal":
+            return RGBA(r: 0.188, g: 0.690, b: 0.780, a: 1)
+        case "mint":
+            return RGBA(r: 0, g: 0.780, b: 0.745, a: 1)
+        case "indigo":
+            return RGBA(r: 0.345, g: 0.337, b: 0.839, a: 1)
         default:
             return dark ? RGBA(r: 0.039, g: 0.518, b: 1, a: 1) : RGBA(r: 0, g: 0.478, b: 1, a: 1)
         }
@@ -261,8 +313,213 @@ extension ShapeStyle where Self == Color {
     public static var gray: Color { .gray }
     public static var green: Color { .green }
     public static var orange: Color { .orange }
+    public static var yellow: Color { .yellow }
+    public static var mint: Color { .mint }
+    public static var teal: Color { .teal }
+    public static var cyan: Color { .cyan }
+    public static var indigo: Color { .indigo }
+    public static var purple: Color { .purple }
+    public static var pink: Color { .pink }
+    public static var brown: Color { .brown }
+    public static var accentColor: Color { .accentColor }
     public static var systemBackground: Color { .systemBackground }
     public static var secondarySystemBackground: Color { .secondarySystemBackground }
+}
+
+public struct EdgeInsets: Equatable {
+    public var top: CGFloat
+    public var leading: CGFloat
+    public var bottom: CGFloat
+    public var trailing: CGFloat
+    public init(top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0) {
+        self.top = top
+        self.leading = leading
+        self.bottom = bottom
+        self.trailing = trailing
+    }
+    public static let zero = EdgeInsets()
+}
+
+public struct UnitPoint: Equatable {
+    public var x: CGFloat
+    public var y: CGFloat
+    public init(x: CGFloat, y: CGFloat) {
+        self.x = x
+        self.y = y
+    }
+    public static let zero = UnitPoint(x: 0, y: 0)
+    public static let center = UnitPoint(x: 0.5, y: 0.5)
+    public static let leading = UnitPoint(x: 0, y: 0.5)
+    public static let trailing = UnitPoint(x: 1, y: 0.5)
+    public static let top = UnitPoint(x: 0.5, y: 0)
+    public static let bottom = UnitPoint(x: 0.5, y: 1)
+    public static let topLeading = UnitPoint(x: 0, y: 0)
+    public static let topTrailing = UnitPoint(x: 1, y: 0)
+    public static let bottomLeading = UnitPoint(x: 0, y: 1)
+    public static let bottomTrailing = UnitPoint(x: 1, y: 1)
+}
+
+public struct Angle: Equatable {
+    public var radians: Double
+    public init(radians: Double) { self.radians = radians }
+    public init(degrees: Double) { self.radians = degrees * Double.pi / 180 }
+    public static func degrees(_ value: Double) -> Angle { Angle(degrees: value) }
+    public static func radians(_ value: Double) -> Angle { Angle(radians: value) }
+    public static let zero = Angle(radians: 0)
+}
+
+public struct Gradient: Equatable, ShapeStyle {
+    public var colors: [Color]
+    public init(colors: [Color]) { self.colors = colors }
+    public init(stops: [Stop]) { self.colors = stops.map(\.color) }
+    public struct Stop: Equatable {
+        public var color: Color
+        public var location: CGFloat
+        public init(color: Color, location: CGFloat) {
+            self.color = color
+            self.location = location
+        }
+    }
+}
+
+public struct LinearGradient: View, ShapeStyle {
+    var gradient: Gradient
+    var startPoint: UnitPoint
+    var endPoint: UnitPoint
+    public init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) {
+        self.gradient = gradient
+        self.startPoint = startPoint
+        self.endPoint = endPoint
+    }
+    public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {
+        self.init(gradient: Gradient(colors: colors), startPoint: startPoint, endPoint: endPoint)
+    }
+    public var body: Never { fatalError("LinearGradient") }
+    public func renderTree(_ ctx: RenderContext) -> SceneNode {
+        gradientNode(ctx, kind: "linear", colors: gradient.colors)
+    }
+}
+
+public struct RadialGradient: View, ShapeStyle {
+    var gradient: Gradient
+    var center: UnitPoint
+    var startRadius: CGFloat
+    var endRadius: CGFloat
+    public init(gradient: Gradient, center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {
+        self.gradient = gradient
+        self.center = center
+        self.startRadius = startRadius
+        self.endRadius = endRadius
+    }
+    public init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {
+        self.init(gradient: Gradient(colors: colors), center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+    public var body: Never { fatalError("RadialGradient") }
+    public func renderTree(_ ctx: RenderContext) -> SceneNode {
+        gradientNode(ctx, kind: "radial", colors: gradient.colors)
+    }
+}
+
+public struct AngularGradient: View, ShapeStyle {
+    var gradient: Gradient
+    var center: UnitPoint
+    public init(gradient: Gradient, center: UnitPoint, angle: Angle = .zero) {
+        self.gradient = gradient
+        self.center = center
+        _ = angle
+    }
+    public init(colors: [Color], center: UnitPoint, angle: Angle = .zero) {
+        self.init(gradient: Gradient(colors: colors), center: center, angle: angle)
+    }
+    public var body: Never { fatalError("AngularGradient") }
+    public func renderTree(_ ctx: RenderContext) -> SceneNode {
+        gradientNode(ctx, kind: "angular", colors: gradient.colors)
+    }
+}
+
+func gradientNode(_ ctx: RenderContext, kind: String, colors: [Color]) -> SceneNode {
+    var props = SceneProps()
+    props.view = "Gradient"
+    props.gradient = kind
+    props.shape = "rect"
+    let first = colors.first ?? .accentColor
+    props.fill = first.resolve(ctx.env.colorScheme)
+    props.color = props.fill
+    if colors.count > 1 {
+        props.tint = colors[1].resolve(ctx.env.colorScheme)
+    }
+    return SceneNode(id: ctx.path, kind: "gradient", props: props)
+}
+
+public struct Material: ShapeStyle {
+    public var name: String
+    public static let ultraThinMaterial = Material(name: "ultraThinMaterial")
+    public static let thinMaterial = Material(name: "thinMaterial")
+    public static let regularMaterial = Material(name: "regularMaterial")
+    public static let thickMaterial = Material(name: "thickMaterial")
+    public static let ultraThickMaterial = Material(name: "ultraThickMaterial")
+}
+
+extension ShapeStyle where Self == Material {
+    public static var ultraThinMaterial: Material { .ultraThinMaterial }
+    public static var thinMaterial: Material { .thinMaterial }
+    public static var regularMaterial: Material { .regularMaterial }
+    public static var thickMaterial: Material { .thickMaterial }
+    public static var ultraThickMaterial: Material { .ultraThickMaterial }
+}
+
+public enum ControlSize: String {
+    case mini, small, regular, large, extraLarge
+}
+
+public struct ButtonRole: Equatable {
+    public var name: String
+    public static let destructive = ButtonRole(name: "destructive")
+    public static let cancel = ButtonRole(name: "cancel")
+}
+
+public protocol ButtonStyle {
+    associatedtype Body: View
+    typealias Configuration = ButtonStyleConfiguration
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+}
+
+public struct ButtonStyleConfiguration {
+    public struct Label: View {
+        var text: String
+        public var body: Never { fatalError("ButtonStyleConfiguration.Label") }
+        public func renderTree(_ ctx: RenderContext) -> SceneNode {
+            Text(text).renderTree(ctx)
+        }
+    }
+    public var role: ButtonRole?
+    public var label: Label
+    public var isPressed: Bool
+}
+
+public enum UserInterfaceSizeClass { case compact, regular }
+
+public struct ScenePhase: Equatable {
+    public static let active = ScenePhase()
+    public static let inactive = ScenePhase()
+    public static let background = ScenePhase()
+}
+
+public struct EditMode: Equatable {
+    public static let inactive = EditMode()
+    public static let transient = EditMode()
+    public static let active = EditMode()
+    public var isEditing: Bool { self != .inactive }
+}
+
+public struct OpenURLAction {
+    public init() {}
+    public func callAsFunction(_ url: URL) { _ = url }
+}
+
+public struct RefreshAction {
+    public init() {}
+    public func callAsFunction() async {}
 }
 
 public struct HorizontalAlignment: Equatable {
@@ -381,12 +638,66 @@ extension PickerStyle where Self == SegmentedPickerStyle {
     public static var segmented: SegmentedPickerStyle { SegmentedPickerStyle() }
 }
 
+public struct InlinePickerStyle: PickerStyle {}
+public struct WheelPickerStyle: PickerStyle {}
+public struct NavigationLinkPickerStyle: PickerStyle {}
+public struct PalettePickerStyle: PickerStyle {}
+
+extension PickerStyle where Self == InlinePickerStyle {
+    public static var inline: InlinePickerStyle { InlinePickerStyle() }
+}
+extension PickerStyle where Self == WheelPickerStyle {
+    public static var wheel: WheelPickerStyle { WheelPickerStyle() }
+}
+extension PickerStyle where Self == NavigationLinkPickerStyle {
+    public static var navigationLink: NavigationLinkPickerStyle { NavigationLinkPickerStyle() }
+}
+extension PickerStyle where Self == PalettePickerStyle {
+    public static var palette: PalettePickerStyle { PalettePickerStyle() }
+}
+
 func pickerStyleName<S: PickerStyle>(_ style: S) -> String {
     switch style {
     case is SegmentedPickerStyle: return "segmented"
     case is MenuPickerStyle: return "menu"
+    case is InlinePickerStyle: return "inline"
+    case is WheelPickerStyle: return "wheel"
+    case is NavigationLinkPickerStyle: return "navigationLink"
+    case is PalettePickerStyle: return "palette"
     default: return "menu"
     }
+}
+
+public protocol ToggleStyle {}
+public struct DefaultToggleStyle: ToggleStyle {}
+public struct SwitchToggleStyle: ToggleStyle {}
+public struct ButtonToggleStyle: ToggleStyle {}
+public struct CheckboxToggleStyle: ToggleStyle {}
+
+extension ToggleStyle where Self == DefaultToggleStyle {
+    public static var automatic: DefaultToggleStyle { DefaultToggleStyle() }
+}
+extension ToggleStyle where Self == SwitchToggleStyle {
+    public static var `switch`: SwitchToggleStyle { SwitchToggleStyle() }
+}
+extension ToggleStyle where Self == ButtonToggleStyle {
+    public static var button: ButtonToggleStyle { ButtonToggleStyle() }
+}
+extension ToggleStyle where Self == CheckboxToggleStyle {
+    public static var checkbox: CheckboxToggleStyle { CheckboxToggleStyle() }
+}
+
+func toggleStyleName<S: ToggleStyle>(_ style: S) -> String {
+    switch style {
+    case is ButtonToggleStyle: return "button"
+    case is CheckboxToggleStyle: return "checkbox"
+    default: return "switch"
+    }
+}
+
+func buttonStyleNameFromButtonStyle<S: ButtonStyle>(_ style: S) -> String {
+    _ = style
+    return "automatic"
 }
 
 func layoutLength(_ value: CGFloat?) -> Double? {

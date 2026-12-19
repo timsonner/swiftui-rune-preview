@@ -1,4 +1,5 @@
 @_exported import CoreLocation
+@_exported import CoreGraphics
 import SwiftUI
 
 public struct MKCoordinateSpan: Equatable {
@@ -44,21 +45,6 @@ public struct MapCameraPosition: Equatable {
 
 public struct MapProxy {
     public func convert(_ point: CGPoint, from coordinateSpace: CoordinateSpace) -> CLLocationCoordinate2D? { nil }
-}
-
-public enum CoordinateSpace {
-    case local
-    case global
-    case named(String)
-}
-
-public struct CGPoint {
-    public var x: Double
-    public var y: Double
-    public init(x: Double, y: Double) {
-        self.x = x
-        self.y = y
-    }
 }
 
 public struct Marker: View {
