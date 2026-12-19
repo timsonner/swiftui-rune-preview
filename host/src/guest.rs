@@ -616,14 +616,14 @@ fn choose_root(sources: &[PathBuf], view: Option<&str>) -> String {
             }
         }
     }
-    if !previews.is_empty() {
-        return String::new();
-    }
     if let Some(view) = view {
         return view.to_string();
     }
     if views.iter().any(|name| name == "ContentView") {
         return "ContentView".to_string();
+    }
+    if !previews.is_empty() {
+        return String::new();
     }
     views
         .first()
