@@ -9,13 +9,17 @@ let package = Package(
         .library(name: "PreviewRuntime", targets: ["PreviewRuntime"]),
         .library(name: "MapKit", targets: ["MapKit"]),
         .library(name: "CoreLocation", targets: ["CoreLocation"]),
+        .library(name: "Combine", targets: ["Combine"]),
+        .library(name: "UIKit", targets: ["UIKit"]),
+        .library(name: "CoreGraphics", targets: ["CoreGraphics"]),
         .library(
             name: "PreviewStack",
             type: .dynamic,
-            targets: ["CoreLocation", "SwiftUI", "MapKit", "PreviewRuntime"]
+            targets: ["CoreLocation", "CoreGraphics", "SwiftUI", "MapKit", "Combine", "UIKit", "PreviewRuntime"]
         ),
         .library(name: "ClearAirLike", targets: ["ClearAirLike"]),
         .library(name: "ClearAirLikeMap", targets: ["ClearAirLikeMap"]),
+        .library(name: "ComponentGallery", targets: ["ComponentGallery"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "603.0.0"),
@@ -32,8 +36,13 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
+            name: "CoreGraphics",
+            path: "Sources/CoreGraphicsStub",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
             name: "SwiftUI",
-            dependencies: ["SwiftUIMacros"],
+            dependencies: ["SwiftUIMacros", "CoreGraphics", "Combine"],
             path: "Sources/SwiftUILinux",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -44,8 +53,19 @@ let package = Package(
         ),
         .target(
             name: "MapKit",
-            dependencies: ["SwiftUI", "CoreLocation"],
+            dependencies: ["SwiftUI", "CoreLocation", "CoreGraphics"],
             path: "Sources/MapKitStub",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "Combine",
+            path: "Sources/CombineStub",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "UIKit",
+            dependencies: ["CoreGraphics"],
+            path: "Sources/UIKitStub",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
@@ -65,9 +85,15 @@ let package = Package(
             path: "Samples/ClearAirLikeMap",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .target(
+            name: "ComponentGallery",
+            dependencies: ["SwiftUI", "Combine", "CoreLocation"],
+            path: "Samples/ComponentGallery",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(
             name: "SwiftUITests",
-            dependencies: ["SwiftUI", "PreviewRuntime"],
+            dependencies: ["SwiftUI", "PreviewRuntime", "Combine", "CoreLocation", "UIKit", "CoreGraphics"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

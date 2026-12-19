@@ -433,7 +433,7 @@ fn sync_fields(state: &mut HostState) {
 }
 
 fn collect_fields(node: &SceneNode, out: &mut HashMap<String, String>) {
-    if node.kind == "textfield" {
+    if node.kind == "textfield" || node.kind == "secureField" || node.kind == "textEditor" {
         out.insert(node.id.clone(), node.props.text.clone().unwrap_or_default());
     }
     for child in &node.children {

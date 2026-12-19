@@ -41,6 +41,41 @@ echo "== headless light =="
 echo "== headless dark =="
 "$bin" Samples/ClearAirLike --png "$art/dark.png" --tree "$art/dark.json" --size 393x852 --scale 2 --theme dark
 python3 scripts/png_check.py 786 1704 "$art/light.png" "$art/dark.png"
+echo "== gallery light =="
+"$bin" Samples/ComponentGallery --png "$art/gallery-light.png" --tree "$art/gallery-light.json" --size 393x852 --scale 2 --theme light
+echo "== gallery dark =="
+"$bin" Samples/ComponentGallery --png "$art/gallery-dark.png" --tree "$art/gallery-dark.json" --size 393x852 --scale 2 --theme dark
+python3 scripts/png_check.py 786 1704 "$art/gallery-light.png" "$art/gallery-dark.png"
+python3 - "$art/gallery-light.json" << 'PY'
+import json, sys
+blob = open(sys.argv[1], encoding="utf-8").read()
+for needle in ("slider", "stepper", "secureField", "tabView", "Gallery"):
+    if needle not in blob:
+        raise SystemExit(f"gallery tree missing {needle}")
+print("gallery tree ok")
+PY
+python3 - "$art/gallery-step.json" << 'PY'
+import json, pathlib, sys
+pathlib.Path(sys.argv[1]).write_text(json.dumps([
+    {"type": "tap", "kind": "stepper", "label": "Steps"}
+]))
+PY
+"$bin" Samples/ComponentGallery --script "$art/gallery-step.json" --tree "$art/gallery-step-tree.json" --size 393x852 --scale 1
+python3 - "$art/gallery-step-tree.json" << 'PY'
+import json, sys
+data = json.loads(open(sys.argv[1], encoding="utf-8").read())
+found = []
+def walk(node):
+    if isinstance(node, dict):
+        if node.get("kind") == "stepper":
+            found.append(node.get("props", {}).get("value"))
+        for child in node.get("children") or []:
+            walk(child)
+walk(data)
+if 3 not in found and 3.0 not in found:
+    raise SystemExit(f"stepper value {found}")
+print("gallery stepper ok")
+PY
 python3 - "$art/light.json" << 'PY'
 import json, sys
 text = open(sys.argv[1], encoding="utf-8").read()

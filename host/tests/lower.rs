@@ -15,3 +15,19 @@ fn rejects_guest_error_payload() {
     let err = parse_scene(r#"{"id":"e","kind":"error","props":{"text":"boom"}}"#).unwrap_err();
     assert!(err.contains("boom"));
 }
+
+#[test]
+fn lowers_slider_tab_and_alert() {
+    let scene = parse_scene(
+        r#"{"id":"root","kind":"vstack","props":{},"children":[
+            {"id":"s","kind":"slider","props":{"value":0.4,"minValue":0,"maxValue":1}},
+            {"id":"t","kind":"tabView","props":{"selected":"a","tabs":[{"tag":"a","label":"One"}]},"children":[{"id":"p","kind":"text","props":{"text":"Page"}}]},
+            {"id":"a","kind":"alert","props":{"title":"Hi"},"children":[{"id":"at","kind":"text","props":{"text":"Hi"}}]}
+        ]}"#,
+    )
+    .unwrap();
+    let plan = format!("{:?}", lower_root(&scene));
+    assert!(plan.contains("Slider"), "{plan}");
+    assert!(plan.contains("TabView"), "{plan}");
+    assert!(plan.contains("Overlay"), "{plan}");
+}

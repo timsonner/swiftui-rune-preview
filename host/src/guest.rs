@@ -694,7 +694,7 @@ fn init_manifest(repo: &Path, modules: &[PreviewModule], names: &HashSet<String>
             dep_list.push_str(&format!("\"{dep}\", "));
         }
         dep_list.push_str(&format!(
-            ".product(name: \"SwiftUI\", package: \"{identity}\"), .product(name: \"MapKit\", package: \"{identity}\"), .product(name: \"CoreLocation\", package: \"{identity}\")"
+            ".product(name: \"SwiftUI\", package: \"{identity}\"), .product(name: \"MapKit\", package: \"{identity}\"), .product(name: \"CoreLocation\", package: \"{identity}\"), .product(name: \"Combine\", package: \"{identity}\"), .product(name: \"UIKit\", package: \"{identity}\"), .product(name: \"CoreGraphics\", package: \"{identity}\")"
         ));
         targets.push_str(&format!(
             "        .target(name: \"{name}\", dependencies: [{dep_list}], path: \"Sources/{name}\", swiftSettings: [.swiftLanguageMode(.v5)])",

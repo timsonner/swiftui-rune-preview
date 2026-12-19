@@ -153,6 +153,99 @@ pub enum Plan {
         body: Box<Plan>,
         sheets: Vec<Plan>,
     },
+    Slider {
+        id: String,
+        value: f32,
+        min: f32,
+        max: f32,
+        tint: Paint,
+        mods: Vec<Mod>,
+    },
+    Stepper {
+        id: String,
+        title: String,
+        value: f32,
+        mods: Vec<Mod>,
+    },
+    Gauge {
+        title: String,
+        value: f32,
+        min: f32,
+        max: f32,
+        tint: Paint,
+        mods: Vec<Mod>,
+    },
+    SecureField {
+        id: String,
+        text: String,
+        placeholder: String,
+        color: Option<Paint>,
+        mods: Vec<Mod>,
+    },
+    TextEditor {
+        id: String,
+        text: String,
+        color: Option<Paint>,
+        mods: Vec<Mod>,
+    },
+    TabView {
+        id: String,
+        selected: String,
+        tabs: Vec<(String, String)>,
+        fill: Option<Paint>,
+        bar: Option<Paint>,
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Menu {
+        id: String,
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Link {
+        title_children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Disclosure {
+        id: String,
+        title: String,
+        expanded: bool,
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    GroupBox {
+        title: String,
+        fill: Option<Paint>,
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Labeled {
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Unavailable {
+        title: String,
+        children: Vec<Plan>,
+        mods: Vec<Mod>,
+    },
+    Gradient {
+        kind: String,
+        start: Option<Paint>,
+        end: Option<Paint>,
+        mods: Vec<Mod>,
+    },
+    DatePicker {
+        title: String,
+        text: String,
+        color: Option<Paint>,
+        mods: Vec<Mod>,
+    },
+    ColorPicker {
+        title: String,
+        fill: Option<Paint>,
+        color: Option<Paint>,
+        mods: Vec<Mod>,
+    },
 }
 
 pub fn lower_root(node: &SceneNode) -> Plan {
@@ -187,7 +280,7 @@ fn pack(mut parts: Vec<Plan>) -> Plan {
 fn lower_list(node: &SceneNode) -> Vec<Plan> {
     match node.kind.as_str() {
         "group" | "foreach" | "empty" => node.children.iter().flat_map(lower_list).collect(),
-        "sheet" => Vec::new(),
+        "sheet" | "alert" | "confirmationDialog" | "popover" | "cover" => Vec::new(),
         _ => vec![lower_one(node)],
     }
 }
@@ -393,6 +486,120 @@ fn lower_one(node: &SceneNode) -> Plan {
         },
         "spacer" => Plan::Spacer,
         "divider" => Plan::Divider,
+        "slider" => Plan::Slider {
+            id: node.id.clone(),
+            value: node.props.value.unwrap_or(0.0) as f32,
+            min: node.props.min_value.unwrap_or(0.0) as f32,
+            max: node.props.max_value.unwrap_or(1.0) as f32,
+            tint: node.props.tint.map(Paint::from_rgba).unwrap_or(Paint {
+                r: 0.0,
+                g: 0.478,
+                b: 1.0,
+                a: 1.0,
+            }),
+            mods,
+        },
+        "stepper" => Plan::Stepper {
+            id: node.id.clone(),
+            title: node
+                .props
+                .title
+                .clone()
+                .or(node.props.text.clone())
+                .unwrap_or_default(),
+            value: node.props.value.unwrap_or(0.0) as f32,
+            mods,
+        },
+        "gauge" => Plan::Gauge {
+            title: node.props.title.clone().unwrap_or_default(),
+            value: node.props.value.unwrap_or(0.0) as f32,
+            min: node.props.min_value.unwrap_or(0.0) as f32,
+            max: node.props.max_value.unwrap_or(1.0) as f32,
+            tint: node.props.tint.map(Paint::from_rgba).unwrap_or(Paint {
+                r: 0.0,
+                g: 0.478,
+                b: 1.0,
+                a: 1.0,
+            }),
+            mods,
+        },
+        "secureField" => Plan::SecureField {
+            id: node.id.clone(),
+            text: node.props.text.clone().unwrap_or_default(),
+            placeholder: node.props.placeholder.clone().unwrap_or_default(),
+            color: node.props.color.map(Paint::from_rgba),
+            mods,
+        },
+        "textEditor" => Plan::TextEditor {
+            id: node.id.clone(),
+            text: node.props.text.clone().unwrap_or_default(),
+            color: node.props.color.map(Paint::from_rgba),
+            mods,
+        },
+        "tabView" => Plan::TabView {
+            id: node.id.clone(),
+            selected: node.props.selected.clone().unwrap_or_default(),
+            tabs: node
+                .props
+                .tabs
+                .iter()
+                .map(|tab| (tab.tag.clone(), tab.label.clone()))
+                .collect(),
+            fill: node.props.fill.map(Paint::from_rgba),
+            bar: node.props.bar.map(Paint::from_rgba),
+            children,
+            mods,
+        },
+        "menu" => Plan::Menu {
+            id: node.id.clone(),
+            children,
+            mods,
+        },
+        "link" => Plan::Link {
+            title_children: children,
+            mods,
+        },
+        "disclosureGroup" => Plan::Disclosure {
+            id: node.id.clone(),
+            title: node.props.title.clone().unwrap_or_default(),
+            expanded: node.props.expanded.unwrap_or(false),
+            children,
+            mods,
+        },
+        "groupBox" => Plan::GroupBox {
+            title: node.props.title.clone().unwrap_or_default(),
+            fill: node.props.fill.map(Paint::from_rgba),
+            children,
+            mods,
+        },
+        "labeledContent" => Plan::Labeled { children, mods },
+        "contentUnavailable" => Plan::Unavailable {
+            title: node.props.title.clone().unwrap_or_default(),
+            children,
+            mods,
+        },
+        "gradient" => Plan::Gradient {
+            kind: node
+                .props
+                .gradient
+                .clone()
+                .unwrap_or_else(|| "linear".to_string()),
+            start: node.props.fill.or(node.props.color).map(Paint::from_rgba),
+            end: node.props.tint.map(Paint::from_rgba),
+            mods,
+        },
+        "datePicker" => Plan::DatePicker {
+            title: node.props.title.clone().unwrap_or_default(),
+            text: node.props.text.clone().unwrap_or_default(),
+            color: node.props.color.map(Paint::from_rgba),
+            mods,
+        },
+        "colorPicker" => Plan::ColorPicker {
+            title: node.props.title.clone().unwrap_or_default(),
+            fill: node.props.fill.map(Paint::from_rgba),
+            color: node.props.color.map(Paint::from_rgba),
+            mods,
+        },
         _ => {
             let name = node
                 .props
@@ -454,7 +661,10 @@ fn collect_sheets(node: &SceneNode) -> Vec<Plan> {
 }
 
 fn walk_sheets(node: &SceneNode, out: &mut Vec<Plan>) {
-    if node.kind == "sheet" {
+    if matches!(
+        node.kind.as_str(),
+        "sheet" | "alert" | "confirmationDialog" | "popover" | "cover"
+    ) {
         out.push(Plan::Sheet {
             id: node.id.clone(),
             fill: node.props.fill.or(node.props.color).map(Paint::from_rgba),

@@ -61,11 +61,26 @@ pub struct SceneProps {
     pub columns: Option<i64>,
     pub action: Option<String>,
     pub header: Option<String>,
+    pub footer: Option<String>,
     #[serde(rename = "lineLimit")]
     pub line_limit: Option<i64>,
     #[serde(rename = "monospacedDigit")]
     pub monospaced_digit: Option<bool>,
     pub markers: Vec<String>,
+    #[serde(rename = "minValue")]
+    pub min_value: Option<f64>,
+    #[serde(rename = "maxValue")]
+    pub max_value: Option<f64>,
+    pub step: Option<f64>,
+    pub secure: Option<bool>,
+    pub role: Option<String>,
+    pub style: Option<String>,
+    pub expanded: Option<bool>,
+    pub url: Option<String>,
+    pub gradient: Option<String>,
+    pub material: Option<String>,
+    pub selected: Option<String>,
+    pub tabs: Vec<SceneOption>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +120,8 @@ pub struct SceneMod {
     pub hidden: Option<bool>,
     pub title: Option<String>,
     pub label: Option<String>,
+    pub scale: Option<f64>,
+    pub angle: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
