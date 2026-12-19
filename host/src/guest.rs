@@ -284,6 +284,99 @@ fn write_loaded(library: &Path, index: u64) -> Result<(), String> {
     .map_err(|err| err.to_string())
 }
 
+pub fn new_package(name: &str, parent: &Path, repo: &Path) -> Result<PathBuf, String> {
+    validate_package_name(name)?;
+    let parent = parent.canonicalize().map_err(|err| err.to_string())?;
+    let package = parent.join(name);
+    if package.exists() {
+        let mut entries = fs::read_dir(&package).map_err(|err| err.to_string())?;
+        if entries.next().is_some() {
+            return Err(format!(
+                "refusing to overwrite non-empty directory {}",
+                package.display()
+            ));
+        }
+    }
+    fs::create_dir_all(package.join("Sources").join(name)).map_err(|err| err.to_string())?;
+    write_if_changed(&package.join("Package.swift"), &app_manifest(name))?;
+    write_if_changed(
+        &package.join("Sources").join(name).join("ContentView.swift"),
+        hello_content_view(),
+    )?;
+    init_package(&package, repo)?;
+    Ok(package)
+}
+
+fn validate_package_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err("package name cannot be empty".to_string());
+    };
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return Err(format!(
+            "package name {name} must start with a letter or underscore"
+        ));
+    }
+    for ch in chars {
+        if !ch.is_ascii_alphanumeric() && ch != '_' {
+            return Err(format!(
+                "package name {name} may only contain letters, digits, and underscores"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn app_manifest(name: &str) -> String {
+    format!(
+        r#"// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "{name}",
+    products: [
+        .library(name: "{name}", targets: ["{name}"])
+    ],
+    targets: [
+        .target(
+            name: "{name}",
+            path: "Sources/{name}",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        )
+    ]
+)
+"#
+    )
+}
+
+fn hello_content_view() -> &'static str {
+    r#"import SwiftUI
+
+struct ContentView: View {
+    @State var tapped = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: tapped ? "checkmark.circle.fill" : "star.fill")
+                .font(.largeTitle)
+                .foregroundStyle(tapped ? .green : .yellow)
+            Text(tapped ? "Hello again!" : "Hello, world!")
+                .font(.title)
+            Button(tapped ? "Reset" : "Tap me") {
+                tapped.toggle()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+    }
+}
+
+#Preview {
+    ContentView()
+}
+"#
+}
+
 pub fn init_package(app: &Path, repo: &Path) -> Result<PathBuf, String> {
     let modules = discover_modules(app)?;
     if modules.is_empty() || modules.iter().all(|module| module.files.is_empty()) {
@@ -523,14 +616,14 @@ fn choose_root(sources: &[PathBuf], view: Option<&str>) -> String {
             }
         }
     }
-    if !previews.is_empty() {
-        return String::new();
-    }
     if let Some(view) = view {
         return view.to_string();
     }
     if views.iter().any(|name| name == "ContentView") {
         return "ContentView".to_string();
+    }
+    if !previews.is_empty() {
+        return String::new();
     }
     views
         .first()
@@ -715,8 +808,23 @@ fn package_identity(repo: &Path) -> String {
 }
 
 pub fn repo_root() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("SWIFTUI_RUNE_ROOT") {
-        return Ok(PathBuf::from(path));
+    for key in ["SWIFTUI_RUNE_PREVIEW_PATH", "SWIFTUI_RUNE_ROOT"] {
+        if let Some(path) = std::env::var_os(key) {
+            let path = PathBuf::from(path);
+            if path.join("Sources/SwiftUILinux").is_dir() {
+                return Ok(path);
+            }
+            return Err(format!(
+                "{key} points at {}, which is not a swiftui-rune-preview checkout",
+                path.display()
+            ));
+        }
+    }
+    if let Some(path) = option_env!("SWIFTUI_RUNE_EMBEDDED_ROOT") {
+        let path = PathBuf::from(path);
+        if path.join("Sources/SwiftUILinux").is_dir() {
+            return Ok(path);
+        }
     }
     let mut dir = std::env::current_dir().map_err(|err| err.to_string())?;
     loop {
@@ -754,6 +862,30 @@ mod tests {
         let second = next_index(&dir).unwrap();
         assert!(second > first);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_package_scaffold_and_refuse_overwrite() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let parent = std::env::temp_dir().join(format!("swiftui-new-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&parent);
+        fs::create_dir_all(&parent).unwrap();
+        let package = new_package("HelloDemo", &parent, &repo).unwrap();
+        assert!(package.join("Package.swift").is_file());
+        assert!(package
+            .join("Sources/HelloDemo/ContentView.swift")
+            .is_file());
+        assert!(package.join(".preview/Package.swift").is_file());
+        let content =
+            fs::read_to_string(package.join("Sources/HelloDemo/ContentView.swift")).unwrap();
+        assert!(content.contains("Hello, world!"));
+        assert!(content.contains("#Preview"));
+        let err = new_package("HelloDemo", &parent, &repo).unwrap_err();
+        assert!(err.contains("refusing to overwrite"));
+        let _ = fs::remove_dir_all(&parent);
     }
 
     #[test]

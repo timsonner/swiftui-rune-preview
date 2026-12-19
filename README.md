@@ -4,31 +4,115 @@ Linux previewer for SwiftUI views. SwiftUILinux evaluates a view tree into scene
 
 License: MIT. Copyright (c) 2026 Tim Sonner.
 
-## Layout
+## Quickstart
 
-- `Sources/SwiftUILinux` is the SwiftPM target named `SwiftUI` (module `SwiftUI` on Linux).
-- `Sources/MapKitStub`, `Sources/CoreLocationStub`, `Sources/CombineStub`, `Sources/UIKitStub`, and `Sources/CoreGraphicsStub` are Linux stand-ins so those imports compile. Map renders as a labeled placeholder. `import Observation` uses the Swift toolchain module, which SwiftUI also re-exports.
-- `.agents/skills/add-swiftui-component/SKILL.md` is the pipeline for adding another view, modifier, control, or stub.
-- `Sources/PreviewRuntime` exports preview ABI version 1: `preview_abi_version`, `preview_create`, `preview_render`, `preview_event`, `preview_state`, `preview_restore`, `preview_shutdown`, `preview_free`.
-- `Sources/SwiftUIMacros` implements `#Preview`. One `#Preview` per Swift file. The macro registers the body with `PreviewCatalog` at image load. Declaration macros cannot introduce arbitrary names at file scope (MEASURED, Swift 6.3.3), so the expansion uses one fixed registration.
-- The `PreviewStack` product is one dynamic library containing SwiftUI, PreviewRuntime, MapKit, and CoreLocation. Guest libraries link that single image so a reload does not construct a second copy of the SwiftUI module.
-- `Samples/ClearAirLike`, `Samples/ClearAirLikeMap`, and `Samples/ComponentGallery` are fixture packages.
-- `host/` is the Rust binary. Rune is pinned to git rev `054c42a854eee9f7fe5caae44c1cc75b1b078b7d`. `rust-toolchain.toml` pins Rust 1.99.1.
+Install system dependencies, put `swiftui-preview` on your `PATH`, then open a live preview window or scaffold a fresh package with `swiftui-preview new`.
+
+### Install dependencies
+
+**Arch Linux and Omarchy**
+
+```bash
+sudo pacman -S swift-bin rustup vulkan-icd-loader libxkbcommon wayland
+rustup default stable
+```
+
+**Ubuntu 24.04**
+
+```bash
+sudo apt update
+sudo apt install -y swift rustc mesa-vulkan-drivers libxkbcommon0 libwayland-client0
+```
+
+For headless PNG output without a GPU, install Mesa lavapipe (included in `mesa-vulkan-drivers` on Ubuntu when `/usr/share/vulkan/icd.d/lvp_icd.json` is present).
+
+### Build and install the host
+
+```bash
+git clone https://github.com/timsonner/swiftui-rune-preview.git
+cd swiftui-rune-preview
+export PATH="/opt/swift/usr/bin:$PATH"
+cargo install --path host
+```
+
+`cargo install --path host` records the checkout path used at build time. If you move the repo later, point the binary at it with `SWIFTUI_RUNE_PREVIEW_PATH` (or the older alias `SWIFTUI_RUNE_ROOT`):
+
+```bash
+export SWIFTUI_RUNE_PREVIEW_PATH=~/swiftui-rune-preview
+```
+
+You can also run the binary from a local build without installing:
+
+```bash
+cargo build --manifest-path host/Cargo.toml
+./host/target/debug/swiftui-preview --help
+```
+
+### Live preview beside your editor
+
+Tile a preview window next to OmarWrite, Neovim, or any editor. Pass the Swift package directory (a folder with `.swift` sources or a `Sources/` tree):
+
+```bash
+swiftui-preview Samples/ClearAirLike
+```
+
+Save a `.swift` file under that package. Rune hot-reloads in about two seconds on a warm SwiftPM cache. Primitive `@State` (`Bool`, `Int`, `Double`, `String`, and matching optionals) survives reloads. A syntax error keeps the last good frame and overlays the compiler diagnostic.
+
+Headless snapshots for CI or scripts:
+
+```bash
+swiftui-preview Samples/ClearAirLike \
+  --png out.png --tree out.json --size 393x852 --scale 2 --theme light
+```
+
+### Scaffold a standalone package
+
+```bash
+swiftui-preview new HelloDemo
+cd HelloDemo
+swiftui-preview .
+```
+
+`swiftui-preview new <Name> [--dir <parent>]` writes `Package.swift`, `Sources/<Name>/ContentView.swift` (Hello, world! with an icon, text, and button), and `.preview/Package.swift` wired to `swiftui-rune-preview`. It refuses to overwrite a non-empty directory.
+
+Wire an existing app checkout the same way as before:
+
+```bash
+swiftui-preview init /path/to/your-app
+swiftui-preview /path/to/your-app
+```
+
+`init` symlinks sources and does not edit your app `Package.swift`.
+
+### xtool on Linux plus iPhone deploy
+
+Create a new iOS SwiftUI app with [xtool](https://github.com/xtool-org/xtool), preview it live with Rune on Linux, and deploy the same tree to an iPhone over USB without editing `Package.swift` or `xtool.yml`:
+
+```bash
+xtool new MyApp
+cd MyApp
+swiftui-preview init .
+swiftui-preview .
+```
+
+Edit SwiftUI in your editor; the Linux window reloads. When you are ready on device:
+
+```bash
+xtool dev
+```
 
 ## Commands
 
 ```bash
-export PATH="/opt/swift/usr/bin:$PATH"
-cargo build --manifest-path host/Cargo.toml
-./host/target/debug/swiftui-preview Samples/ClearAirLike \
-  --png out.png --tree out.json --size 393x852 --scale 2 --theme light
+swiftui-preview init <package>
+swiftui-preview new <name> [--dir <parent>]
+swiftui-preview <package> [--png OUT.png] [--tree OUT.json] [--dump-scene]
+  [--script FILE.json] [--theme light|dark] [--size WxH] [--scale N] [--view TypeName]
 ```
 
 With no `--png`, `--tree`, or `--dump-scene`, the process opens a window. The window is the device frame plus a 40 pt toolbar: preview name, light/dark chip, Dynamic Type chip, and reload status. A build failure keeps the last scene and draws the diagnostics over it.
 
 `--theme dark` switches the semantic palette. `--dump-scene` prints the guest JSON. `--script FILE.json` applies guest events before the snapshot or the window. A failed `swift build` in headless mode exits nonzero, prints diagnostics to stderr, and writes `.preview/last-error.txt`.
-
-`swiftui-preview init <app package>` writes `<app>/.preview/Package.swift`. It symlinks the app's Swift sources and depends on this checkout. It does not edit the app manifest. Tests directories are not included.
 
 ### Script file
 
@@ -43,7 +127,18 @@ A JSON array, one object, or `{"events":[...]}`. Each step has `type` plus eithe
 
 Saving a `.swift` file under the package schedules a build after 150 ms. The host copies `libPreviewGuest.so` to `.preview/guest-<n>.so` with a new `n` and `dlopen`s that path. It does not `dlclose`. The previous guest exports primitive `@State` (`Bool`, `Int`, `Double`, `String`, optional of those, and `RawRepresentable` where the raw value is `String` or `Int`). The next guest restores matching keys. `@Observable` instances reset on reload. `.preview/live.json` records the pid, guest index, theme, error text, and last scene. Writing `.preview/inject.json` applies one script event without a rebuild.
 
-## MEASURED on this VM (2026-12-19)
+## Repository layout
+
+- `Sources/SwiftUILinux` is the SwiftPM target named `SwiftUI` (module `SwiftUI` on Linux).
+- `Sources/MapKitStub` and `Sources/CoreLocationStub` are Linux stand-ins so `import MapKit` and `import CoreLocation` compile. Map renders as a labeled placeholder.
+- `Sources/PreviewRuntime` exports preview ABI version 1: `preview_abi_version`, `preview_create`, `preview_render`, `preview_event`, `preview_state`, `preview_restore`, `preview_shutdown`, `preview_free`.
+- `Sources/SwiftUIMacros` implements `#Preview`. One `#Preview` per Swift file. The macro registers the body with `PreviewCatalog` at image load. Declaration macros cannot introduce arbitrary names at file scope (MEASURED, Swift 6.3.3), so the expansion uses one fixed registration.
+- The `PreviewStack` product is one dynamic library containing SwiftUI, PreviewRuntime, MapKit, and CoreLocation. Guest libraries link that single image so a reload does not construct a second copy of the SwiftUI module.
+- `Samples/ClearAirLike`, `Samples/ClearAirLikeMap`, and `Samples/ComponentGallery` are fixture packages.
+- `host/` is the Rust binary. Rune is pinned to git rev `054c42a854eee9f7fe5caae44c1cc75b1b078b7d`. `rust-toolchain.toml` pins Rust 1.99.1.
+- `.agents/skills/add-swiftui-component/SKILL.md` documents how to add a SwiftUI primitive to this repo.
+
+## MEASURED on this VM (2026-12-18)
 
 This run is Ubuntu 24.04.5 LTS, x86_64, no `/dev/dri`, `DISPLAY=:1`. Swift 6.3.3 (`swift-6.3.3-RELEASE`) is at `/opt/swift`, target `x86_64-unknown-linux-gnu`. `rustc 1.99.1`. `mesa-vulkan-drivers` is installed and `/usr/share/vulkan/icd.d/lvp_icd.json` exists. `libxkbcommon0`, `libwayland-client0`, and Xvfb are installed.
 
@@ -65,4 +160,4 @@ This run is Ubuntu 24.04.5 LTS, x86_64, no `/dev/dri`, `DISPLAY=:1`. Swift 6.3.3
 - A reload under 3 seconds on a cold SwiftPM cache. Warm incremental rebuilds are what `scripts/acceptance.sh` times when it edits a title.
 - Pixel match with Apple SwiftUI, SF Pro, or SF Symbols. The symbol SVGs under `host/assets/symbols` are original geometry.
 
-`scripts/acceptance.sh` runs the Swift tests, Rust fmt, clippy, unit tests, both theme snaps, the syntax-error check, scripted tap / text / navigation, the guest index check, and a live reload under the current display.
+`scripts/acceptance.sh` runs the Swift tests, Rust fmt, clippy, unit tests, both theme snaps, a `swiftui-preview new` headless snap, the syntax-error check, scripted tap / text / navigation, the guest index check, and a live reload under the current display.

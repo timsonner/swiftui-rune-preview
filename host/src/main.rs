@@ -36,6 +36,29 @@ fn run() -> Result<(), String> {
         println!("{}", manifest.display());
         return Ok(());
     }
+    if argv.peek().map(String::as_str) == Some("new") {
+        argv.next();
+        let name = argv
+            .next()
+            .ok_or_else(|| "new needs a package name".to_string())?;
+        let mut parent = env::current_dir().map_err(|err| err.to_string())?;
+        while let Some(arg) = argv.next() {
+            match arg.as_str() {
+                "--dir" => {
+                    parent = PathBuf::from(
+                        argv.next()
+                            .ok_or_else(|| "--dir needs a path".to_string())?,
+                    );
+                }
+                other => return Err(format!("unexpected argument {other}")),
+            }
+        }
+        let repo = repo_root()?;
+        let package = swiftui_preview::new_package(&name, &parent, &repo)?;
+        println!("Created {}", package.display());
+        println!("swiftui-preview {}", package.display());
+        return Ok(());
+    }
     let args = Cli::parse(argv)?;
     let package = args.package.canonicalize().map_err(|err| err.to_string())?;
     let repo = repo_root()?;
@@ -312,6 +335,7 @@ fn parse_size(text: &str) -> Result<(f32, f32), String> {
 
 const HELP: &str = "\
 swiftui-preview init <package>
+swiftui-preview new <name> [--dir <parent>]
 swiftui-preview <package> [--png OUT.png] [--tree OUT.json] [--dump-scene]
   [--script FILE.json] [--theme light|dark] [--size WxH] [--scale N] [--view TypeName]
 With no output flag, opens a live window and reloads when Swift files change.
