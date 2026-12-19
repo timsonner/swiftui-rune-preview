@@ -144,6 +144,17 @@ public struct Published<Value> {
         get { value }
         set { value = newValue }
     }
+    public static subscript<EnclosingSelf: ObservableObject>(
+        _enclosingInstance object: EnclosingSelf,
+        wrapped wrappedKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Value>,
+        storage storageKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Self>
+    ) -> Value {
+        get { object[keyPath: storageKeyPath].value }
+        set {
+            object.objectWillChange.send()
+            object[keyPath: storageKeyPath].value = newValue
+        }
+    }
     public var projectedValue: Published<Value> { self }
 }
 

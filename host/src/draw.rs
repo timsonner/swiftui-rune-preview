@@ -637,7 +637,11 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
             let frac = value.unwrap_or(0.35).clamp(0.0, total) / total;
             let mut col = rune::col().w_full().gap(6.0);
             if !title.is_empty() {
-                col.push_child(rune::text(title.clone()).font(TextStyle::new(13.0, 400.0)));
+                col.push_child(
+                    rune::text(title.clone())
+                        .font(TextStyle::new(13.0, 400.0))
+                        .color(theme_ink(draw_theme(env))),
+                );
             }
             let mut bar = rune::row().w_full().h(6.0);
             bar.push_child(rune::el().h(6.0).grow(frac.max(0.02)).fill(Color {
@@ -656,7 +660,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
             apply_mods(col, mods)
         }
         Plan::Symbol { name, mods } => apply_mods(symbol(name, symbol_dir), mods),
-        Plan::Image { name, mods } => apply_mods(image(name, resource_dir), mods),
+        Plan::Image { name, mods } => apply_mods(image(name, resource_dir, draw_theme(env)), mods),
         Plan::Shape {
             shape,
             radius,
@@ -1067,12 +1071,7 @@ fn draw(plan: &Plan, env: &DrawEnv<'_>) -> rune::El {
             el.push_child(
                 rune::text(name.clone())
                     .font(TextStyle::new(13.0, 600.0))
-                    .color(Color {
-                        r: 0.25,
-                        g: 0.25,
-                        b: 0.3,
-                        a: 1.0,
-                    }),
+                    .color(theme_ink(draw_theme(env))),
             );
             for child in children {
                 el.push_child(draw(child, env));
@@ -1519,7 +1518,7 @@ fn symbol(name: &str, symbol_dir: &Path) -> rune::El {
     el
 }
 
-fn image(name: &str, resource_dir: &Path) -> rune::El {
+fn image(name: &str, resource_dir: &Path, theme: &str) -> rune::El {
     let candidates = [
         resource_dir.join(format!("{name}.png")),
         resource_dir
@@ -1535,13 +1534,15 @@ fn image(name: &str, resource_dir: &Path) -> rune::El {
                 .pixels_fit(&pixels, SurfaceFit::Fit);
         }
     }
-    let mut el = rune::el().size(44.0, 44.0).radius(8.0).fill(Color {
-        r: 0.85,
-        g: 0.85,
-        b: 0.88,
-        a: 1.0,
-    });
-    el.push_child(rune::text(name.to_string()).font(TextStyle::new(10.0, 600.0)));
+    let mut el = rune::el()
+        .size(44.0, 44.0)
+        .radius(8.0)
+        .fill(field_surface(theme));
+    el.push_child(
+        rune::text(name.to_string())
+            .font(TextStyle::new(10.0, 600.0))
+            .color(theme_ink(theme)),
+    );
     el
 }
 
@@ -1581,5 +1582,17 @@ mod theme_tests {
         assert!(luminance(&dark) < 0.35);
         assert!(luminance(&light) > 0.85);
         assert!(luminance(&dark) + 0.2 < luminance(&light));
+    }
+
+    #[test]
+    fn theme_ink_stays_legible_on_page() {
+        let light = theme_ink("light");
+        let dark = theme_ink("dark");
+        assert!(luminance(&light) < 0.2);
+        assert!(luminance(&dark) > 0.85);
+        let light_gap = (luminance(&theme_page("light")) - luminance(&light)).abs();
+        let dark_gap = (luminance(&theme_page("dark")) - luminance(&dark)).abs();
+        assert!(light_gap > 0.6);
+        assert!(dark_gap > 0.6);
     }
 }

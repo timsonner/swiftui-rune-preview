@@ -29,6 +29,7 @@ public final class StateObject<ObjectType: ObservableObject>: DynamicProperty {
         } else if let key, let storage {
             ctx.session.boxes[key] = storage
         }
+        if let storage { watchObject(storage, session: ctx.session) }
     }
 }
 
@@ -40,8 +41,8 @@ public final class ObservedObject<ObjectType: ObservableObject>: DynamicProperty
     public init(initialValue: ObjectType) { self.wrappedValue = initialValue }
     public var projectedValue: Wrapper { Wrapper(object: wrappedValue) }
     public func bind(_ ctx: RenderContext, label: String) {
-        _ = ctx
         _ = label
+        watchObject(wrappedValue, session: ctx.session)
     }
     public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<ObjectType, Subject>) -> Binding<Subject> {
         let object = wrappedValue
@@ -67,6 +68,16 @@ public final class EnvironmentObject<ObjectType: ObservableObject>: DynamicPrope
     public func bind(_ ctx: RenderContext, label: String) {
         _ = label
         resolved = ctx.env.objects[ObjectIdentifier(ObjectType.self)] as? ObjectType
+        if let resolved { watchObject(resolved, session: ctx.session) }
+    }
+}
+
+func watchObject(_ object: some ObservableObject, session: PreviewSession) {
+    let id = ObjectIdentifier(object)
+    if session.observed.insert(id).inserted {
+        _ = object.objectWillChange.sink {
+            ActiveRender.observationChanges += 1
+        }
     }
 }
 

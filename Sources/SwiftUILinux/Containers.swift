@@ -230,6 +230,11 @@ public struct LabeledContent<Label: View, Content: View>: View {
         self.content = content()
         self.title = title
     }
+    public init(_ title: String, value: String) where Label == Text, Content == Text {
+        self.label = Text(title)
+        self.content = Text(value)
+        self.title = title
+    }
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.label = label()
         self.content = content()

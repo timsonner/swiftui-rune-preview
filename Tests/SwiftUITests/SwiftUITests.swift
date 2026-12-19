@@ -209,6 +209,46 @@ final class SwiftUITests: XCTestCase {
         let session = PreviewSession(anyView: { app.body.rootView() })
         XCTAssertTrue(session.renderJSON().contains("Window"), session.lastJSON)
     }
+
+    func testLabeledPickerInsetAndSemanticOpacity() {
+        let labeled = PreviewSession(factory: { LabeledContent("Name", value: "Ada") })
+        let labeledJSON = labeled.renderJSON()
+        XCTAssertTrue(labeledJSON.contains("Name"), labeledJSON)
+        XCTAssertTrue(labeledJSON.contains("Ada"), labeledJSON)
+        let picker = PreviewSession(factory: { LabelPicker() })
+        let pickerJSON = picker.renderJSON()
+        XCTAssertTrue(pickerJSON.contains("Choice"), pickerJSON)
+        XCTAssertTrue(pickerJSON.contains("One"), pickerJSON)
+        let inset = PreviewSession(factory: { InsetProbe() })
+        let insetJSON = inset.renderJSON()
+        XCTAssertTrue(insetJSON.contains("Bar"), insetJSON)
+        XCTAssertTrue(insetJSON.contains("Side"), insetJSON)
+        var light = PreviewConfig()
+        light.colorScheme = "light"
+        var dark = PreviewConfig()
+        dark.colorScheme = "dark"
+        let lightJSON = PreviewSession(factory: { FadeProbe() }, config: light).renderJSON()
+        let darkJSON = PreviewSession(factory: { FadeProbe() }, config: dark).renderJSON()
+        XCTAssertTrue(lightJSON.contains("\"r\":0"), lightJSON)
+        XCTAssertTrue(darkJSON.contains("\"r\":1"), darkJSON)
+        XCTAssertTrue(lightJSON.contains("0.5"), lightJSON)
+        XCTAssertTrue(darkJSON.contains("0.5"), darkJSON)
+        XCTAssertNotEqual(lightJSON, darkJSON)
+    }
+
+    func testPublishedNotifiesObservedObject() {
+        let model = CountBox()
+        var sent = 0
+        let token = model.objectWillChange.sink { sent += 1 }
+        let session = PreviewSession(factory: { CountView(model: model) })
+        XCTAssertTrue(session.renderJSON().contains("n=1"))
+        let before = ActiveRender.observationChanges
+        model.count = 7
+        XCTAssertGreaterThan(sent, 0)
+        XCTAssertGreaterThan(ActiveRender.observationChanges, before)
+        XCTAssertTrue(session.renderJSON().contains("n=7"), session.lastJSON)
+        token.cancel()
+    }
 }
 
 struct GalleryProbe: View {
@@ -232,6 +272,41 @@ struct GalleryProbe: View {
             Color.teal.frame(height: 8)
         }
     }
+}
+
+struct LabelPicker: View {
+    @State var choice = "One"
+    var body: some View {
+        Picker(selection: $choice) {
+            Text("One").tag("One")
+            Text("Two").tag("Two")
+        } label: {
+            Text("Choice")
+        }
+    }
+}
+
+struct InsetProbe: View {
+    var body: some View {
+        Text("Body")
+            .safeAreaInset(edge: .bottom) { Text("Bar") }
+            .safeAreaInset(edge: .trailing) { Text("Side") }
+    }
+}
+
+struct FadeProbe: View {
+    var body: some View {
+        Text("Fade").foregroundStyle(Color.primary.opacity(0.5))
+    }
+}
+
+final class CountBox: ObservableObject {
+    @Published var count = 1
+}
+
+struct CountView: View {
+    @ObservedObject var model: CountBox
+    var body: some View { Text("n=\(model.count)") }
 }
 
 struct ProbeApp: App {

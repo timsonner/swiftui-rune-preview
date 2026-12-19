@@ -219,10 +219,18 @@ public struct Picker<Label: View, Selection: Hashable, Content: View>: View {
     var title: String
     var selection: Binding<Selection>
     var content: Content
+    var label: Label?
     public init(_ title: String, selection: Binding<Selection>, @ViewBuilder content: () -> Content) where Label == Text {
         self.title = title
         self.selection = selection
         self.content = content()
+        self.label = nil
+    }
+    public init(selection: Binding<Selection>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.title = ""
+        self.selection = selection
+        self.content = content()
+        self.label = label()
     }
     public var body: Never { fatalError("Picker") }
     public func renderTree(_ ctx: RenderContext) -> SceneNode {
@@ -247,7 +255,14 @@ public struct Picker<Label: View, Selection: Hashable, Content: View>: View {
         props.selection = tagString(binding.wrappedValue)
         props.pickerStyle = ctx.env.pickerStyle
         props.options = options.map { SceneOption(tag: $0.tag, label: $0.label) }
-        return SceneNode(id: ctx.path, kind: "picker", props: props)
+        var children: [SceneNode] = []
+        if let label {
+            children = [label.renderTree(ctx.child("label"))]
+            if props.title?.isEmpty != false, let text = children.first?.props.text {
+                props.title = text
+            }
+        }
+        return SceneNode(id: ctx.path, kind: "picker", props: props, children: children)
     }
 }
 

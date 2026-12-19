@@ -206,15 +206,18 @@ public protocol ShapeStyle {}
 
 public struct Color: Equatable, ShapeStyle {
     var kind: Kind
+    var fade: Double
     enum Kind: Equatable {
         case rgba(RGBA)
         case semantic(String)
     }
     public init(red: Double, green: Double, blue: Double, opacity: Double = 1) {
         kind = .rgba(RGBA(r: red, g: green, b: blue, a: opacity))
+        fade = 1
     }
     public init(white: Double, opacity: Double = 1) {
         kind = .rgba(RGBA(r: white, g: white, b: white, a: opacity))
+        fade = 1
     }
     public init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {
         let h = hue.truncatingRemainder(dividingBy: 1) * 6
@@ -235,24 +238,32 @@ public struct Color: Equatable, ShapeStyle {
         default: rgb = (v, p, q)
         }
         kind = .rgba(RGBA(r: rgb.0, g: rgb.1, b: rgb.2, a: opacity))
+        fade = 1
     }
     public init(_ name: String, bundle: Bundle? = nil) {
         _ = bundle
         kind = .semantic(name)
+        fade = 1
     }
-    init(semantic: String) { kind = .semantic(semantic) }
+    init(semantic: String) {
+        kind = .semantic(semantic)
+        fade = 1
+    }
     public func opacity(_ value: Double) -> Color {
-        var resolved = resolve(.light)
-        resolved.a *= value
-        return Color(red: resolved.r, green: resolved.g, blue: resolved.b, opacity: resolved.a)
+        var copy = self
+        copy.fade *= value
+        return copy
     }
     public func resolve(_ scheme: ColorScheme) -> RGBA {
+        var value: RGBA
         switch kind {
-        case .rgba(let value):
-            return value
+        case .rgba(let stored):
+            value = stored
         case .semantic(let name):
-            return Color.semantic(name, scheme)
+            value = Color.semantic(name, scheme)
         }
+        value.a *= fade
+        return value
     }
     public static let clear = Color(red: 0, green: 0, blue: 0, opacity: 0)
     public static let white = Color(red: 1, green: 1, blue: 1)
@@ -554,6 +565,16 @@ public struct Alignment: Equatable {
 
 public enum TextAlignment: String {
     case leading, center, trailing
+}
+
+public enum VerticalEdge: Equatable {
+    case top
+    case bottom
+}
+
+public enum HorizontalEdge: Equatable {
+    case leading
+    case trailing
 }
 
 public struct Edge {

@@ -289,11 +289,21 @@ extension View {
         _ = edges
         return self
     }
-    public func safeAreaInset<V: View>(edge: VerticalAlignment, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
-        _ = edge
-        _ = alignment
-        _ = spacing
-        return VStack { self; content() }
+    public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
+        let inset = content()
+        let gap = spacing.map { Double($0) }
+        if edge == .top {
+            return AnyView(VStack(alignment: alignment, spacing: gap) { inset; self })
+        }
+        return AnyView(VStack(alignment: alignment, spacing: gap) { self; inset })
+    }
+    public func safeAreaInset<V: View>(edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
+        let inset = content()
+        let gap = spacing.map { Double($0) }
+        if edge == .leading {
+            return AnyView(HStack(alignment: alignment, spacing: gap) { inset; self })
+        }
+        return AnyView(HStack(alignment: alignment, spacing: gap) { self; inset })
     }
     public func aspectRatio(_ ratio: CGFloat? = nil, contentMode: Int = 0) -> some View {
         _ = ratio

@@ -206,9 +206,3 @@ struct ContentView: View {
         .tag("chrome")
     }
 }
-
-extension LabeledContent where Label == Text, Content == Text {
-    public init(_ title: String, value: String) {
-        self.init(title) { Text(value) }
-    }
-}

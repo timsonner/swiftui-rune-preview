@@ -202,6 +202,7 @@ public final class PreviewSession {
     var selectSetters: [String: (AnyHashable) -> Void] = [:]
     var doubleSetters: [String: (Double) -> Void] = [:]
     var destinations: [String: (Any, RenderContext) -> SceneNode] = [:]
+    var observed: Set<ObjectIdentifier> = []
     var nav: [String: [NavItem]] = [:]
     var navTitle: [String: String] = [:]
     var navPopExtra: [String: () -> Void] = [:]
