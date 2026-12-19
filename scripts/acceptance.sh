@@ -88,6 +88,21 @@ if '"kind": "button"' not in blob and '"kind":"button"' not in blob:
 print("tree ok")
 PY
 
+echo "== swiftui-preview new =="
+new_root="$(mktemp -d)"
+"$bin" new HelloDemo --dir "$new_root"
+"$bin" "$new_root/HelloDemo" --png "$art/hello-new.png" --tree "$art/hello-new.json" --size 393x852 --scale 2 --theme light
+python3 - "$art/hello-new.json" << 'PY'
+import json, sys
+blob = open(sys.argv[1], encoding="utf-8").read()
+if "Hello, world!" not in blob:
+    raise SystemExit("new project tree missing greeting")
+if '"kind": "button"' not in blob and '"kind":"button"' not in blob:
+    raise SystemExit("new project tree missing button")
+print("new project ok")
+PY
+rm -rf "$new_root"
+
 echo "== syntax error =="
 tmp="$(mktemp -d)"
 while IFS= read -r -d '' f; do
